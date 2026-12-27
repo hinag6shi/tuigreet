@@ -5,18 +5,18 @@ Pick a session, switch backgrounds with **F4**, or turn your own GIF into
 a looping backdrop. The login form clears the cells behind it as you type.
 
 [greetd]: https://git.sr.ht/~kennylevinsen/greetd
-[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.12.0
+[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.13.0
 
 ## Arch Linux quick start
 
-Download `greetd-tuigreet-hinag6shi-bin-0.12.0-1-x86_64.pkg.tar.zst`
-and `SHA256SUMS.txt` from [v0.12.0][release]. Run these commands in the
+Download `greetd-tuigreet-hinag6shi-bin-0.13.0-1-x86_64.pkg.tar.zst`
+and `SHA256SUMS.txt` from [v0.13.0][release]. Run these commands in the
 download directory. The package provides `greetd-tuigreet` and conflicts with
 the distribution package because both install `/usr/bin/tuigreet`.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.12.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.13.0-1-x86_64.pkg.tar.zst
 tuigreet --mock --background japan-fish
 ```
 
@@ -171,28 +171,28 @@ reduce the frame count to fit the budget (about four bytes per cell per frame).
 
 ### Standalone Linux binaries
 
-Choose a file from [v0.12.0][release] using `uname -m`. The binaries use
+Choose a file from [v0.13.0][release] using `uname -m`. The binaries use
 GNU libc. On Arch Linux x86_64 you can also use the [pacman package](#arch-linux-quick-start).
 
 | Machine | Download |
 | --- | --- |
-| x86_64 (glibc 2.39+) | `tuigreet-0.12.0-x86_64` |
-| aarch64 | `tuigreet-0.12.0-aarch64` |
-| i686 | `tuigreet-0.12.0-i686` |
-| armv7l (hard float) | `tuigreet-0.12.0-armv7` |
+| x86_64 (glibc 2.39+) | `tuigreet-0.13.0-x86_64` |
+| aarch64 | `tuigreet-0.13.0-aarch64` |
+| i686 | `tuigreet-0.13.0-i686` |
+| armv7l (hard float) | `tuigreet-0.13.0-armv7` |
 
 Download `SHA256SUMS.txt` alongside the executable. For example, on x86_64:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-chmod +x tuigreet-0.12.0-x86_64
-./tuigreet-0.12.0-x86_64 --mock --background japan-fish
+chmod +x tuigreet-0.13.0-x86_64
+./tuigreet-0.13.0-x86_64 --mock --background japan-fish
 ```
 
 ### With Nix
 
 ```sh
-nix run github:hinag6shi/tuigreet/v0.12.0 -- --mock --background japan-fish
+nix run github:hinag6shi/tuigreet/v0.13.0 -- --mock --background japan-fish
 ```
 
 ### From source
@@ -690,7 +690,7 @@ workflow builds four GNU/Linux executables and the Arch Linux x86_64 package.
 Run it manually on a branch to download test artifacts from Actions.
 
 For a release, update the workspace version, lockfile, download examples and
-changelog. Push a matching tag such as `v0.12.0`. After the checks and all
+changelog. Push a matching tag such as `v0.13.0`. After the checks and all
 builds pass, the workflow publishes the artifacts and `SHA256SUMS.txt`.
 If publication is interrupted, run **Linux release** manually on the existing
 tag. Pass the successful run ID to **Publish existing Linux build** on master.

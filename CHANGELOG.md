@@ -1,5 +1,28 @@
 # tuigreet Changelog
 
+## 0.13.0
+
+Try the new Eyes background with `tuigreet --mock --background eyes`.
+The eyes follow the pointer in terminals that report mouse movement and
+look around on their own on a Linux virtual console. To enable them at
+login, set `kind = "eyes"` in `[background]`.
+
+- Set `cell_width_px` and `cell_height_px` under `[terminal]` to match
+  your font. These settings correct the proportions of Eyes, Japan Fish
+  and GIFs and allow grid sizing from a configured DRM output.
+- Animation playback skips missed frames to avoid bursts of redraws.
+
+### Arch Linux x86_64
+
+Download the package and `SHA256SUMS.txt` into the same directory, then run
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.13.0-1-x86_64.pkg.tar.zst
+```
+
+Standalone Linux binaries are available for x86_64, aarch64, i686 and armv7 hard float.
+
 ## 0.12.0
 
 First release of the hinag6shi fork. On Arch Linux x86_64, download the
