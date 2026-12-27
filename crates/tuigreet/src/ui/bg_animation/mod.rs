@@ -1,6 +1,7 @@
 //! Background animations rendered behind the login UI.
 
 pub mod doom;
+mod dragon;
 mod eyes;
 mod japan_fish;
 pub mod matrix;
@@ -44,6 +45,7 @@ pub enum Kind {
   Video,
   JapanFish,
   Eyes,
+  Dragon,
 }
 
 /// Catalog entry for a registered animation kind.
@@ -81,6 +83,11 @@ pub const KINDS: &[KindInfo] = &[
     name:  "eyes",
     label: "Eyes",
   },
+  KindInfo {
+    kind:  Kind::Dragon,
+    name:  "dragon",
+    label: "Dragon",
+  },
 ];
 
 impl Kind {
@@ -92,6 +99,7 @@ impl Kind {
       "video" | "gif" => Some(Self::Video),
       "japan-fish" => Some(Self::JapanFish),
       "eyes" | "eye" => Some(Self::Eyes),
+      "dragon" => Some(Self::Dragon),
       _ => None,
     }
   }
@@ -105,6 +113,7 @@ pub enum AnimationSpec {
   Video(video::Options),
   JapanFish,
   Eyes,
+  Dragon,
 }
 
 /// Construct an animation matching `spec`'s variant.
@@ -115,6 +124,7 @@ pub fn build(spec: &AnimationSpec) -> Box<dyn Animation> {
     AnimationSpec::Video(opts) => Box::new(video::Video::new(opts.clone())),
     AnimationSpec::JapanFish => Box::new(japan_fish::JapanFish::new()),
     AnimationSpec::Eyes => Box::new(eyes::Eyes::new()),
+    AnimationSpec::Dragon => Box::new(dragon::Dragon::new()),
   }
 }
 
@@ -128,6 +138,7 @@ impl Kind {
       Self::Video => AnimationSpec::Video(video::Options::default()),
       Self::JapanFish => AnimationSpec::JapanFish,
       Self::Eyes => AnimationSpec::Eyes,
+      Self::Dragon => AnimationSpec::Dragon,
     }
   }
 }
@@ -193,6 +204,7 @@ mod tests {
     assert_eq!(Kind::from_name("gif"), Some(Kind::Video));
     assert_eq!(Kind::from_name("japan-fish"), Some(Kind::JapanFish));
     assert_eq!(Kind::from_name("eyes"), Some(Kind::Eyes));
+    assert_eq!(Kind::from_name("DRAGON"), Some(Kind::Dragon));
     assert_eq!(Kind::from_name("eye"), Some(Kind::Eyes));
   }
 }

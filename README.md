@@ -109,6 +109,19 @@ The following animations are available out of the box:
   `[background]`. Mouse interaction requires a terminal that reports mouse
   motion; on a bare Linux virtual console the eyes instead look around on their
   own. No image files or additional dependencies are required.
+- `dragon` - A red-and-gold East Asian dragon with a narrow
+  profile, swept mane, tapered scales, clawed legs and a feathery tail.
+  Printable ASCII glyphs preserve the terminal background. It swims in from
+  a random screen edge, banks through horizontal and vertical turns,
+  and stops just short of the mouse
+  pointer. Its 80-link body follows the actual head trajectory at
+  fixed arc-length intervals, without self-collisions or independently
+  oscillating segments. Linear and angular acceleration are bounded. The login
+  form stays masked and the artwork respects physical character-cell proportions. Preview
+  with `tuigreet --mock --background dragon` or set `kind = "dragon"` in
+  `[background]`. Without terminal mouse reporting (e.g. bare Linux VT), it
+  swims to random waypoints and occasionally leaves and re-enters from a new
+  edge. No external files or audio required.
 - `gif` (alias `video`) - Convert an animated GIF to colored ASCII. Set the
   file with `--video-path` or `background.video.path`.
 
@@ -488,7 +501,7 @@ Explicit `cols` and `rows` take precedence over `[[outputs]]` when both are set.
 Alternatively specify the **actual** size of a terminal character cell in
 physical pixels. With a configured DRM output this computes the grid by
 integer division of its native resolution, even when the TTY reports no pixel
-size. These values also correct the aspect ratio of Eyes, GIF and Japan Fish.
+size. These values also correct the aspect ratio of Eyes, Dragon, GIF and Japan Fish.
 
 ```toml
 [terminal]

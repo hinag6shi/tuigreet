@@ -906,3 +906,54 @@ async fn test_eyes_leave_the_login_form_and_status_unchanged() {
     "ASCII eyes should be visible outside the form"
   );
 }
+
+#[tokio::test]
+async fn test_dragon_keeps_login_and_status_legible() {
+  use crate::ui::bg_animation::{self as animation, Kind};
+  let greeter = test_greeter();
+  {
+    let mut g = greeter.write().await;
+    g.mode = Mode::Username;
+    g.username.value = "demo".into();
+    g.message = Some("Test message".into());
+  }
+  let baseline = render_ui(greeter.clone(), 120, 40).await;
+  {
+    let mut g = greeter.write().await;
+    let mut dragon = animation::build_default(Kind::Dragon);
+    assert!(dragon.wants_mouse());
+    dragon.mouse_move(99, 6);
+    g.animation = Some(dragon);
+  }
+  let mut rendered = render_ui(greeter.clone(), 120, 40).await;
+  for _ in 0..160 {
+    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    rendered = render_ui(greeter.clone(), 120, 40).await;
+    if rendered
+      .content
+      .iter()
+      .zip(&baseline.content)
+      .filter(|(new, old)| old.symbol() == " " && new.symbol() != " ")
+      .count()
+      > 18
+    {
+      break;
+    }
+  }
+  let mut painted = 0;
+  for y in 0..40 {
+    for x in 0..120 {
+      let old = &baseline[(x, y)];
+      let new = &rendered[(x, y)];
+      if old.symbol() != " " {
+        assert_eq!(new.symbol(), old.symbol(), "UI changed at {x},{y}");
+        assert_eq!(new.fg, old.fg, "UI foreground changed at {x},{y}");
+        assert_eq!(new.bg, old.bg, "UI background changed at {x},{y}");
+      } else if new.symbol() != " " {
+        assert!(new.symbol().is_ascii());
+        painted += 1;
+      }
+    }
+  }
+  assert!(painted > 18, "Dragon should paint outside the form");
+}

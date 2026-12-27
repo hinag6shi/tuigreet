@@ -553,7 +553,7 @@ pub struct ThemeConfig {
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq)]
 pub struct BackgroundConfig {
   /// Which animation to run. `None` or `"none"` disables animations.
-  /// Currently supported: `"doom"`, `"matrix"`, `"video"`, `"japan-fish"`, `"eyes"`.
+  /// Currently supported: `"doom"`, `"matrix"`, `"video"`, `"japan-fish"`, `"eyes"`, `"dragon"`.
   #[serde(default)]
   pub kind: Option<String>,
 

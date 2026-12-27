@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="288" height="240" viewBox="-11 -15 36 30">
+  <!-- Original narrow side-profile artwork, designed for a small ASCII grid. -->
+  <defs>
+    <linearGradient id="scarlet" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#ff6d38"/><stop offset=".38" stop-color="#d83a28"/><stop offset="1" stop-color="#7a1520"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#fff5b0"/><stop offset=".4" stop-color="#fabe58"/><stop offset="1" stop-color="#ac6525"/></linearGradient>
+    <linearGradient id="mane" x1="0" y1="0" x2=".2" y2="1"><stop stop-color="#ffd076"/><stop offset=".18" stop-color="#eb552e"/><stop offset=".8" stop-color="#ba2424"/><stop offset="1" stop-color="#74151b"/></linearGradient>
+  </defs>
+  <g stroke-linecap="round" stroke-linejoin="round">
+    <!-- Swept, feathered mane rather than a round frill. -->
+    <path d="M 3,-7 Q -3,-10 -10,-11 Q -6,-8 -5,-6 Q -7,-5 -11,-7 Q -9,-3 -5,-2 Q -8,-1 -10,2 Q -6,0 -5,2 Q -6,5 -10,6 Q -7,7 -3,5 Q -4,9 -7,11 Q -2,10 -1,7 Q 0,10 -2,13 Q 4,10 4,6 L 5,-5 Z" fill="url(#mane)" stroke="#a33022" stroke-width=".45"/>
+    <path d="M -9,-9 Q -4,-7 0,-4 M -10,-5 Q -6,-1 -2,0 M -9,2 Q -4,1 -2,2 M -8,6 Q -3,5 -1,3 M -5,10 Q -1,7 0,5" fill="none" stroke="#ff7939" stroke-width=".75"/>
+    <!-- Long, golden swept-back antlers and their branches. -->
+    <path d="M 1,-4 Q -2,-8 -5,-10 L -7,-14 Q -4,-12 -3,-11 L -2,-11 L -1,-15 L 0,-12 Q 1,-9 3,-7 L 4,-6 Z" fill="url(#gold)"/>
+    <path d="M 5,-5 Q 4,-9 3,-12 L 4,-14 L 5,-11 L 7,-12 L 8,-14 L 8,-10 L 6,-9 L 7,-6 Z" fill="url(#gold)"/>
+    <!-- Long pointed jaw and separated mouth, designed to read at 5 rows. -->
+    <path d="M 0,1 Q 2,7 7,7 Q 12,7 18,2 L 21,3.8 Q 13,10 7,10 Q 2,10 -1,6 Z" fill="#ed8434" stroke="#922620" stroke-width=".65"/>
+    <path d="M 5,2 Q 8,5 12,4 L 20,0 L 18,4 Q 10,8 6,6 Z" fill="#45131a"/>
+    <path d="M 8,4.2 L 9,7 L 10.4,4.1 M 15.8,2.4 L 16.4,4.8 L 17.8,1.8" fill="#fff1b7"/>
+    <!-- Narrow elongated upper muzzle and fierce brow; no bulbous snout. -->
+    <path d="M -3,-1 Q -2,-5 1,-7 Q 5,-8.5 8,-5.5 Q 11,-2.8 15,-3.3 L 20,-4.5 Q 23,-4.8 23.8,-2.2 L 22,.2 Q 21,2.5 18,1.4 L 12,2.5 Q 7,5 3,3.7 Q 0,4 -3,-1 Z" fill="url(#scarlet)" stroke="#f7ac45" stroke-width=".70"/>
+    <path d="M -1,-4 Q 3,-7 6,-5.2 L 9,-3 Q 6,-4 4,-2 Q 1,-2 -.5,-3 Z" fill="#ffb84f"/>
+    <path d="M 3,-4 Q 6,-5.5 8,-3.1 Q 6.7,-.9 4.1,-1.7 Z" fill="#3e141a" stroke="#ffbe58" stroke-width=".58"/>
+    <path d="M 4.6,-3.6 Q 6,-4.2 7.3,-3.1 Q 6,-2.3 4.6,-3.6 Z" fill="#fff4a8"/>
+    <path d="M 6,-4 L 6.3,-2.5" stroke="#300d18" stroke-width=".55"/>
+    <path d="M 9,-2 Q 14,-.4 20,-3 Q 21,-3.7 22,-2.5 L 20.7,-1.1 Q 16.2,.25 11.7,.3" fill="none" stroke="#ffcf70" stroke-width="1"/>
+    <path d="M 20,-2.5 Q 21.3,-3.7 22.2,-2.1 Q 21.7,-1.1 20.5,-1.3 Z" fill="#5b1620"/>
+    <path d="M 0,.3 Q 2,-2 3.5,-.4 Q 4.7,1.2 2.8,2.3" fill="none" stroke="#f7a94c" stroke-width=".7"/>
+    <!-- Forked beard and small ear. -->
+    <path d="M -.5,-2 Q -5,-6 -8,-6 Q -6,-2 -2,1 Z" fill="#e84a29" stroke="#f0b050" stroke-width=".6"/>
+    <path d="M 1,3 Q 1,7 -4,9 Q -1,9 2,7 Q 3,10 1,12 Q 5,10 5,7 Z" fill="url(#mane)"/>
+  </g>
+</svg>
