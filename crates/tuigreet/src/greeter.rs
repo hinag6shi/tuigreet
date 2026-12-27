@@ -812,7 +812,7 @@ impl Greeter {
       "",
       "background",
       "background animation behind the login UI (doom, matrix, gif/video, \
-       japan-fish, or none)",
+       japan-fish, eyes, or none)",
       "NAME",
     );
     opts.optopt(
@@ -1250,7 +1250,7 @@ impl Greeter {
         })
       },
       Kind::Video => AnimationSpec::Video(video::Options::from(&cfg.video)),
-      Kind::JapanFish => kind.default_spec(),
+      Kind::JapanFish | Kind::Eyes => kind.default_spec(),
     };
     self.animation = Some(bg_animation::build(&spec));
     self.animation_fps = Some(cfg.fps.unwrap_or(ANIMATION_DEFAULT_FPS));

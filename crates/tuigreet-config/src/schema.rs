@@ -91,6 +91,10 @@ pub struct TerminalConfig {
   pub cols: Option<u16>,
   /// Number of character rows.
   pub rows: Option<u16>,
+  /// Actual width of one character cell in physical pixels (not font size).
+  pub cell_width_px: Option<u16>,
+  /// Actual height of one character cell in physical pixels (not font size).
+  pub cell_height_px: Option<u16>,
 }
 
 impl TerminalConfig {
@@ -102,10 +106,37 @@ impl TerminalConfig {
     self.invalid_reason().is_none()
   }
 
+  /// Explicit physical cell dimensions, if supplied as a valid pair.
+  #[must_use]
+  pub fn cell_pixels(&self) -> Option<(u16, u16)> {
+    match (self.cell_width_px, self.cell_height_px) {
+      (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+      _ => None,
+    }
+  }
+
+  /// Physical height/width ratio used to correct ASCII artwork.
+  #[must_use]
+  pub fn cell_aspect(&self) -> f32 {
+    self.cell_pixels()
+      .map_or(2.0, |(w, h)| f32::from(h) / f32::from(w))
+  }
+
   /// Returns a human-readable error string describing the first invalid
   /// condition found, or `None` when the config is consistent.
   #[must_use]
   pub fn invalid_reason(&self) -> Option<String> {
+    match (self.cell_width_px, self.cell_height_px) {
+      (None, None) => {},
+      (Some(w), Some(h))
+        if (1..=128).contains(&w) && (1..=128).contains(&h) => {},
+      _ => {
+        return Some(
+          "`terminal.cell_width_px` and `terminal.cell_height_px` must both \
+           be provided and be between 1 and 128".to_string(),
+        );
+      },
+    }
     match (self.cols, self.rows) {
       (Some(_), None) => Some(
         "`terminal.cols` is set but `terminal.rows` is missing; both must \
@@ -522,7 +553,7 @@ pub struct ThemeConfig {
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq)]
 pub struct BackgroundConfig {
   /// Which animation to run. `None` or `"none"` disables animations.
-  /// Currently supported: `"doom"`, `"matrix"`, `"video"`, `"japan-fish"`.
+  /// Currently supported: `"doom"`, `"matrix"`, `"video"`, `"japan-fish"`, `"eyes"`.
   #[serde(default)]
   pub kind: Option<String>,
 

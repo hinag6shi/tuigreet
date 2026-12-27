@@ -26,7 +26,7 @@ use tokio::sync::RwLock;
 use tui::{
   Frame as CrosstermFrame,
   Terminal,
-  layout::{Constraint, Direction, Layout},
+  layout::{Constraint, Direction, Layout, Rect},
   style::Modifier,
   text::{Line, Span},
   widgets::Paragraph,
@@ -83,13 +83,6 @@ where
 
   terminal.draw(|f| {
     let area = f.area();
-    if let Some(anim) = greeter.animation.as_mut() {
-      anim.resize(area);
-      anim.step();
-      anim.render(area, f.buffer_mut());
-    }
-
-    let theme = &greeter.theme;
     let size = area;
     let time_position = get_widget_position(&greeter, "time");
     let status_position = get_widget_position(&greeter, "status");
@@ -146,6 +139,38 @@ where
     constraints.push(Constraint::Length(greeter.window_padding()));
 
     let chunks = Layout::default().constraints(constraints).split(size);
+    let main_area = chunks[main_slot];
+
+    if greeter.animation.is_some() {
+      let items = match greeter.mode {
+        Mode::Sessions => greeter.sessions.options.len(),
+        Mode::Users => greeter.users.options.len(),
+        Mode::Power => greeter.powers.options.len(),
+        Mode::Background => greeter.backgrounds.options.len(),
+        Mode::Processing => 1,
+        _ => 0,
+      };
+      let (x, y, width, height) =
+        util::get_rect_bounds(&greeter, main_area, items);
+      let (_, message_height) =
+        util::get_message_height(&greeter, greeter.container_padding(), 1);
+      // Match the exact region cleared by the login/menu widgets, including
+      // the message beneath the form. Keep top/bottom widget rows free too.
+      let protected =
+        Rect::new(x, y, width, height.saturating_add(message_height));
+      let aspect = greeter
+        .loaded_config
+        .as_ref()
+        .map_or(2.0, |cfg| cfg.terminal.cell_aspect());
+      if let Some(anim) = greeter.animation.as_mut() {
+        anim.set_cell_aspect(aspect);
+        anim.resize(area);
+        anim.set_layout(main_area, protected);
+        anim.step();
+        anim.render(area, f.buffer_mut());
+      }
+    }
+    let theme = &greeter.theme;
 
     // Render top info row: time centered, battery overlaid
     if let Some(slot) = info_top_slot {
@@ -356,8 +381,6 @@ where
     }
 
     // Get the main content area and create a sub-frame for content drawing
-    let main_area = chunks[main_slot];
-
     let cursor = match greeter.mode {
       Mode::Command => {
         self::command::draw_with_area(&mut greeter, f, main_area).ok()

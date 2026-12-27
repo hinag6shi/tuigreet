@@ -16,6 +16,8 @@ mod watcher;
 use std::{error::Error, io, process, sync::Arc};
 
 #[cfg(not(test))]
+use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
+#[cfg(not(test))]
 use crossterm::terminal::{
   Clear,
   ClearType,
@@ -83,6 +85,12 @@ where
 
   #[cfg(not(test))]
   terminal.clear()?;
+
+  #[cfg(not(test))]
+  let mut mouse_capture = MouseCapture(false);
+  #[cfg(not(test))]
+  let terminal_reports_mouse =
+    !matches!(std::env::var("TERM").as_deref(), Ok("linux" | "dumb"));
 
   events.start();
 
@@ -170,13 +178,32 @@ where
       return Err(status.into());
     }
 
+    #[cfg(not(test))]
+    {
+      let wants_mouse = greeter
+        .read()
+        .await
+        .animation
+        .as_ref()
+        .is_some_and(|animation| animation.wants_mouse());
+      mouse_capture.set(terminal_reports_mouse && wants_mouse)?;
+    }
+
     match events.next().await {
       Some(Event::Render) => ui::draw(greeter.clone(), &mut terminal).await?,
       Some(Event::Key(key)) => {
         keyboard::handle(greeter.clone(), key, ipc.clone()).await?;
       },
 
+      Some(Event::MouseMove(column, row)) => {
+        if let Some(animation) = greeter.write().await.animation.as_mut() {
+          animation.mouse_move(column, row);
+        }
+      },
+
       Some(Event::Exit(status)) => {
+        #[cfg(not(test))]
+        mouse_capture.set(false)?;
         crate::exit(&mut *greeter.write().await, status).await;
       },
 
@@ -185,6 +212,8 @@ where
           power::run(&greeter, command).await,
           PowerPostAction::ClearScreen
         ) {
+          #[cfg(not(test))]
+          mouse_capture.set(false)?;
           execute!(io::stdout(), LeaveAlternateScreen)?;
           terminal.set_cursor_position((1, 1))?;
           terminal.clear()?;
@@ -243,12 +272,42 @@ fn enable_numlock() {
   }
 }
 
+// Do not capture the mouse for other backgrounds; let the terminal keep its
+// usual selection behavior. Restore reporting even if the run loop errors.
+#[cfg(not(test))]
+struct MouseCapture(bool);
+
+#[cfg(not(test))]
+impl MouseCapture {
+  fn set(&mut self, enabled: bool) -> io::Result<()> {
+    if enabled != self.0 {
+      if enabled {
+        execute!(io::stdout(), EnableMouseCapture)?;
+      } else {
+        execute!(io::stdout(), DisableMouseCapture)?;
+      }
+      self.0 = enabled;
+    }
+    Ok(())
+  }
+}
+
+#[cfg(not(test))]
+impl Drop for MouseCapture {
+  fn drop(&mut self) {
+    let _ = self.set(false);
+  }
+}
+
 fn register_panic_handler() {
   let hook = std::panic::take_hook();
 
   std::panic::set_hook(Box::new(move |info| {
     #[cfg(not(test))]
-    clear_screen();
+    {
+      let _ = execute!(io::stdout(), DisableMouseCapture);
+      clear_screen();
+    }
 
     let _ = execute!(io::stdout(), LeaveAlternateScreen, Hide);
     let _ = disable_raw_mode();

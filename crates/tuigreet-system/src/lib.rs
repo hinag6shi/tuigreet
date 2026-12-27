@@ -174,8 +174,8 @@ pub fn list_outputs() -> ! {
 ///    compute character-cell dimensions from the current font size.
 /// 3. First enabled output in `[[outputs]]`.
 ///
-/// If the terminal's current pixel dimensions are unknown (e.g. not running
-/// on a real TTY) the resize step is skipped with a warning.
+/// Explicit physical cell sizes replace the detected cell size. If no pair is
+/// supplied and the terminal reports no pixel dimensions, resizing is skipped.
 #[cfg(not(test))]
 pub fn apply_output_config(
   outputs: &[OutputConfig],
@@ -231,72 +231,54 @@ pub fn apply_output_config(
     return;
   };
 
-  resize_terminal_to_resolution(native_w, native_h, &primary.connector);
+  resize_terminal_to_resolution(
+    native_w,
+    native_h,
+    &primary.connector,
+    terminal.cell_pixels(),
+  );
 }
 
 /// Resize the terminal so it fills `native_w x native_h` pixels.
 ///
-/// Reads the current terminal's pixel dimensions via `TIOCGWINSZ` to derive
-/// the font cell size, then computes the new character-cell dimensions and
-/// applies them via `TIOCSWINSZ`.
+/// Uses the configured physical character size, or derives it from the
+/// current terminal pixels via `TIOCGWINSZ`. Applies the resulting character
+/// grid via `TIOCSWINSZ`; this does not change the font or physical mode.
 #[cfg(not(test))]
 fn resize_terminal_to_resolution(
   native_w: u16,
   native_h: u16,
   connector: &str,
+  explicit_cell: Option<(u16, u16)>,
 ) {
   use std::os::unix::io::AsRawFd;
 
   let fd = std::io::stdout().as_raw_fd();
 
-  let Some((cur_rows, cur_cols, cur_xpixel, cur_ypixel)) = get_winsize(fd)
+  let (cell_w, cell_h) = match explicit_cell {
+    Some(cell) => cell,
+    None => {
+      let Some((rows, cols, xpixel, ypixel)) = get_winsize(fd) else {
+        tracing::warn!("Cannot read terminal dimensions for '{}'", connector);
+        return;
+      };
+      if rows == 0 || cols == 0 || xpixel == 0 || ypixel == 0 {
+        tracing::warn!(
+          "Terminal does not report pixel dimensions for '{}'; specify actual \
+           cell_width_px and cell_height_px",
+          connector
+        );
+        return;
+      }
+      (xpixel / cols, ypixel / rows)
+    },
+  };
+  let Some((new_cols, new_rows)) =
+    grid_for_cells(native_w, native_h, cell_w, cell_h)
   else {
-    tracing::warn!(
-      "Cannot read current terminal dimensions; skipping resize for '{}'",
-      connector
-    );
+    tracing::warn!("Invalid or oversized terminal grid for '{}'", connector);
     return;
   };
-
-  if cur_cols == 0 || cur_rows == 0 || cur_xpixel == 0 || cur_ypixel == 0 {
-    tracing::warn!(
-      "Terminal reports zero dimensions ({} cols x {} rows, {}x{} px); \
-       skipping resize for '{}'",
-      cur_cols,
-      cur_rows,
-      cur_xpixel,
-      cur_ypixel,
-      connector
-    );
-    return;
-  }
-
-  let cell_w = cur_xpixel / cur_cols;
-  let cell_h = cur_ypixel / cur_rows;
-
-  if cell_w == 0 || cell_h == 0 {
-    tracing::warn!(
-      "Font cell size is zero ({}x{} px); skipping resize for '{}'",
-      cell_w,
-      cell_h,
-      connector
-    );
-    return;
-  }
-
-  let new_cols = native_w / cell_w;
-  let new_rows = native_h / cell_h;
-
-  if new_cols == 0 || new_rows == 0 {
-    tracing::warn!(
-      "Computed terminal dimensions are zero ({} cols x {} rows); skipping \
-       resize for '{}'",
-      new_cols,
-      new_rows,
-      connector
-    );
-    return;
-  }
 
   tracing::info!(
     "Resizing terminal: {} cols x {} rows (font {}x{} px, output '{}' {}x{} \
@@ -311,6 +293,21 @@ fn resize_terminal_to_resolution(
   );
 
   apply_winsize(new_rows, new_cols, native_w, native_h);
+}
+
+/// Compute grid dimensions using actual physical cell pixels. Reject zero and
+/// impractically large grids before allocating terminal buffers.
+#[must_use]
+pub fn grid_for_cells(
+  width: u16,
+  height: u16,
+  cell_w: u16,
+  cell_h: u16,
+) -> Option<(u16, u16)> {
+  let cols = width.checked_div(cell_w)?;
+  let rows = height.checked_div(cell_h)?;
+  (cols > 0 && rows > 0 && u32::from(cols) * u32::from(rows) <= 1_000_000)
+    .then_some((cols, rows))
 }
 
 /// Write `rows x cols` (and optional pixel dimensions) to the terminal via
@@ -370,6 +367,14 @@ mod tests {
   use tempfile::TempDir;
 
   use super::*;
+
+  #[test]
+  fn cell_pixels_determine_grid() {
+    assert_eq!(grid_for_cells(1920, 1080, 8, 16), Some((240, 67)));
+    assert_eq!(grid_for_cells(1920, 1080, 6, 12), Some((320, 90)));
+    assert_eq!(grid_for_cells(1920, 1080, 0, 12), None);
+    assert_eq!(grid_for_cells(1920, 1080, 1, 1), None);
+  }
 
   #[test]
   fn test_parse_resolution_standard() {

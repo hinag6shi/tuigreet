@@ -42,11 +42,12 @@ enum Palette {
 
 #[derive(Debug, Clone)]
 pub struct Options {
-  path:    PathBuf,
-  scale:   Scale,
-  palette: Palette,
-  ramp:    Vec<char>,
-  speed:   u16,
+  path:        PathBuf,
+  scale:       Scale,
+  palette:     Palette,
+  ramp:        Vec<char>,
+  speed:       u16,
+  cell_aspect: f32,
 }
 
 impl Default for Options {
@@ -113,6 +114,7 @@ impl From<&VideoConfig> for Options {
       palette,
       ramp,
       speed: cfg.speed.unwrap_or(100).clamp(10, 400),
+      cell_aspect: 2.0,
     }
   }
 }
@@ -143,7 +145,8 @@ impl Options {
     let meta = fs::metadata(&self.path).ok()?;
     let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     let mut hash = Sha256::new();
-    hash.update(b"gif-rgba-v1");
+    hash.update(b"gif-rgba-v2");
+    hash.update(self.cell_aspect.to_bits().to_le_bytes());
     hash.update(self.path.as_os_str().as_encoded_bytes());
     hash.update(modified.as_nanos().to_le_bytes());
     hash.update(meta.len().to_le_bytes());
@@ -226,7 +229,8 @@ impl Options {
     let (w, h) = (u32::from(w), u32::from(h));
     let (sw, sh) = src.dimensions();
     let ratio = sw as f64 / sh as f64;
-    let target = w as f64 / (2 * h) as f64;
+    let cell_aspect = f64::from(self.cell_aspect);
+    let target = w as f64 / (cell_aspect * h as f64);
     let filter = FilterType::Triangle;
     match self.scale {
       Scale::Stretch => imageops::resize(src, w, h, filter),
@@ -239,8 +243,9 @@ impl Options {
         imageops::resize(&*crop, w, h, filter)
       },
       Scale::Fit => {
-        let rw = ((2. * h as f64 * ratio).round() as u32).clamp(1, w);
-        let rh = ((w as f64 / (2. * ratio)).round() as u32).clamp(1, h);
+        let rw = ((cell_aspect * h as f64 * ratio).round() as u32).clamp(1, w);
+        let rh =
+          ((w as f64 / (cell_aspect * ratio)).round() as u32).clamp(1, h);
         let mut grid = RgbaImage::new(w, h);
         let resized = imageops::resize(src, rw, rh, filter);
         imageops::replace(
@@ -307,6 +312,14 @@ impl Video {
 }
 
 impl Animation for Video {
+  fn set_cell_aspect(&mut self, aspect: f32) {
+    if aspect != self.opts.cell_aspect {
+      self.opts.cell_aspect = aspect;
+      // resize() will cancel any old sampler and load the aspect-correct grid.
+      self.size = (0, 0);
+    }
+  }
+
   fn resize(&mut self, area: Rect) {
     let size = (area.width, area.height);
     if self.size == size {
@@ -381,6 +394,17 @@ impl Animation for Video {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn sample_uses_physical_cell_aspect() {
+    let source = RgbaImage::from_pixel(8, 8, image::Rgba([255, 255, 255, 255]));
+    let mut options = Options::default();
+    let tall_cells = options.sample(&source, 16, 16);
+    options.cell_aspect = 1.0;
+    let square_cells = options.sample(&source, 16, 16);
+    assert_eq!(tall_cells.pixels().filter(|p| p[3] != 0).count(), 128);
+    assert_eq!(square_cells.pixels().filter(|p| p[3] != 0).count(), 256);
+  }
 
   #[test]
   fn gif_delays_scale_and_loop() {

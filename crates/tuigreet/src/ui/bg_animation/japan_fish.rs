@@ -19,8 +19,7 @@ const FPS: u128 = 30;
 
 // The source is 854×476. A terminal cell is approximately twice as tall as
 // it is wide, so the fitted rectangle needs twice as many columns per row.
-const ASPECT_WIDTH: u32 = 854 * 2;
-const ASPECT_HEIGHT: u32 = 476;
+const SOURCE_ASPECT: f32 = 854.0 / 476.0;
 
 // Zlib-compressed row-major frames. The low nibble selects the glyph, with
 // zero for a transparent cell. Bits 4–6 select brightness and bit 7 marks red.
@@ -28,9 +27,10 @@ const DATA: &[u8] = include_bytes!("japan_fish.zlib");
 const GLYPHS: &[u8; 16] = b" @8%E*-A#:Z+0.OX";
 
 pub struct JapanFish {
-  frames: Vec<u8>,
-  start:  Instant,
-  frame:  usize,
+  frames:      Vec<u8>,
+  start:       Instant,
+  frame:       usize,
+  cell_aspect: f32,
 }
 
 impl JapanFish {
@@ -47,6 +47,7 @@ impl JapanFish {
       frames,
       start: Instant::now(),
       frame: 0,
+      cell_aspect: 2.0,
     }
   }
 
@@ -57,6 +58,10 @@ impl JapanFish {
 
 impl Animation for JapanFish {
   fn resize(&mut self, _area: Rect) {}
+
+  fn set_cell_aspect(&mut self, aspect: f32) {
+    self.cell_aspect = aspect;
+  }
 
   fn step(&mut self) {
     self.frame = Self::frame_at(self.start.elapsed());
@@ -71,10 +76,13 @@ impl Animation for JapanFish {
       return;
     }
 
-    let width = (u32::from(area.height) * ASPECT_WIDTH / ASPECT_HEIGHT)
-      .clamp(1, u32::from(area.width)) as u16;
-    let height =
-      (u32::from(width) * ASPECT_HEIGHT).div_ceil(ASPECT_WIDTH) as u16;
+    let aspect = SOURCE_ASPECT * self.cell_aspect;
+    let width = (f32::from(area.height) * aspect)
+      .floor()
+      .clamp(1.0, f32::from(area.width)) as u16;
+    let height = (f32::from(width) / aspect)
+      .ceil()
+      .clamp(1.0, f32::from(area.height)) as u16;
     let x = area.x + (area.width - width) / 2;
     let y = area.y + (area.height - height) / 2;
 

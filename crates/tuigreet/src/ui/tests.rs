@@ -865,3 +865,44 @@ async fn test_matrix_animation_renders_and_form_stays_legible() {
     "matrix glyphs must not bleed through the login form"
   );
 }
+
+#[tokio::test]
+async fn test_eyes_leave_the_login_form_and_status_unchanged() {
+  use crate::ui::bg_animation::{self as animation, Kind};
+
+  let greeter = test_greeter();
+  {
+    let mut g = greeter.write().await;
+    g.mode = Mode::Username;
+    g.username.value = "demo".into();
+    g.message = Some("Test message".into());
+  }
+  let baseline = render_ui(greeter.clone(), 120, 40).await;
+  {
+    let mut g = greeter.write().await;
+    let mut eyes = animation::build_default(Kind::Eyes);
+    assert!(eyes.wants_mouse());
+    eyes.mouse_move(15, 5);
+    g.animation = Some(eyes);
+  }
+  let _ = render_ui(greeter.clone(), 120, 40).await;
+  tokio::time::sleep(std::time::Duration::from_millis(220)).await;
+  let animated = render_ui(greeter, 120, 40).await;
+  let mut painted = 0;
+  for y in 0..40 {
+    for x in 0..120 {
+      let old = &baseline[(x, y)];
+      let new = &animated[(x, y)];
+      if old.symbol() != " " {
+        assert_eq!(new.symbol(), old.symbol(), "UI changed at {x},{y}");
+      } else if new.symbol() != " " {
+        assert!(new.symbol().is_ascii());
+        painted += 1;
+      }
+    }
+  }
+  assert!(
+    painted > 20,
+    "ASCII eyes should be visible outside the form"
+  );
+}

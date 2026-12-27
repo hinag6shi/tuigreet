@@ -100,6 +100,15 @@ The following animations are available out of the box:
 - `japan-fish` - Red and white fish swimming in a 39-second loop. Preview
   it with `tuigreet --mock --background japan-fish` or set `kind = "japan-fish"`
   in `[background]` to enable it at login.
+- `eyes` - Small procedurally shaded eyes appear at random unoccupied
+  positions around the login form. Each opens, stays open for an independent
+  random 3000–7000 ms, closes, and is replaced at a different location when
+  space permits. All eyes track terminal mouse motion; pupils dilate smoothly
+  in proportion to cursor proximity.
+  Preview with `tuigreet --mock --background eyes` or set `kind = "eyes"` in
+  `[background]`. Mouse interaction requires a terminal that reports mouse
+  motion; on a bare Linux virtual console the eyes instead look around on their
+  own. No image files or additional dependencies are required.
 - `gif` (alias `video`) - Convert an animated GIF to colored ASCII. Set the
   file with `--video-path` or `background.video.path`.
 
@@ -474,7 +483,35 @@ cols = 237
 rows = 52
 ```
 
-`[terminal]` takes precedence over `[[outputs]]` when both are set.
+Explicit `cols` and `rows` take precedence over `[[outputs]]` when both are set.
+
+Alternatively specify the **actual** size of a terminal character cell in
+physical pixels. With a configured DRM output this computes the grid by
+integer division of its native resolution, even when the TTY reports no pixel
+size. These values also correct the aspect ratio of Eyes, GIF and Japan Fish.
+
+```toml
+[terminal]
+cell_width_px = 8
+cell_height_px = 16
+
+[[outputs]]
+connector = "DP-1"
+primary = true
+```
+
+A 1920×1080 display with actual 8×16 pixel cells gives 240×67 characters;
+actual 6×12 cells give 320×90. Use both cell dimensions (1–128). Without a DRM
+output, only the artwork proportions are affected; an explicit cols/rows
+pair still overrides grid sizing. Without a cell pair, artwork assumes 2:1
+height-to-width as before. Configure a smaller console font (`setfont`, or the
+terminal emulator's font setting) separately to obtain a genuinely denser
+ASCII grid. This setting does not change font glyphs, framebuffer resolution,
+or physical display mode. Fire, Matrix and Eyes already use the full actual
+cell grid. GIF sampling uses that grid and is bounded by the existing cache
+budget; Japan Fish has a built-in 90×38 source so a larger grid cannot restore
+missing source detail. Render scheduling skips missed ticks rather than
+rushing to catch up on a larger or slow terminal.
 
 ### Sessions
 

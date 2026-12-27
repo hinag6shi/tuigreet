@@ -345,6 +345,12 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   if src.terminal.rows.is_some() {
     dest.terminal.rows = src.terminal.rows;
   }
+  if src.terminal.cell_width_px.is_some() {
+    dest.terminal.cell_width_px = src.terminal.cell_width_px;
+  }
+  if src.terminal.cell_height_px.is_some() {
+    dest.terminal.cell_height_px = src.terminal.cell_height_px;
+  }
 
   // Theme: all fields are Option<String>, default is None
   if src.theme.border.is_some() {
@@ -1441,6 +1447,20 @@ connector = "HDMI-A-1"
     let config: Config =
       toml::from_str(toml_content).expect("Failed to parse TOML");
     assert!(config.validate(false).is_ok());
+  }
+
+  #[test]
+  fn test_terminal_cell_pixel_pair() {
+    let mut config = Config::default();
+    assert_eq!(config.terminal.cell_aspect(), 2.0);
+    config.terminal.cell_width_px = Some(8);
+    assert!(config.validate(false).is_err());
+    config.terminal.cell_height_px = Some(12);
+    assert!(config.validate(false).is_ok());
+    assert_eq!(config.terminal.cell_pixels(), Some((8, 12)));
+    assert_eq!(config.terminal.cell_aspect(), 1.5);
+    config.terminal.cell_height_px = Some(0);
+    assert!(config.validate(false).is_err());
   }
 
   // [terminal] validation

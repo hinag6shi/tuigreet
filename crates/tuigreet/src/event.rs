@@ -7,7 +7,7 @@ use std::{
 };
 
 #[cfg(not(test))] use crossterm::event::EventStream;
-use crossterm::event::{Event as TermEvent, KeyEvent};
+use crossterm::event::{Event as TermEvent, KeyEvent, MouseEventKind};
 use futures::{StreamExt, future::FutureExt};
 use tokio::{
   process::Command,
@@ -25,6 +25,8 @@ const MAX_FRAME_RATE: f64 = 1_000.0;
 pub enum Event {
   /// Keyboard input event
   Key(KeyEvent),
+  /// Mouse position (terminal column and row).
+  MouseMove(u16, u16),
 
   /// Render frame event
   Render,
@@ -88,6 +90,8 @@ impl Events {
         let mut current_fps = load_frame_rate(&frame_rate);
         let mut render_interval =
           tokio::time::interval(frame_interval(current_fps));
+        render_interval
+          .set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
 
         loop {
           // Pick up fps changes between iterations
@@ -96,6 +100,8 @@ impl Events {
             current_fps = target;
             render_interval =
               tokio::time::interval(frame_interval(current_fps));
+            render_interval
+              .set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             render_interval.tick().await;
           }
 
@@ -106,9 +112,15 @@ impl Events {
 
           tokio::select! {
             event = event => {
-              if let Some(Ok(TermEvent::Key(event))) = event {
-                let _ = tx.send(Event::Key(event)).await;
-                let _ = tx.send(Event::Render).await;
+              match event {
+                Some(Ok(TermEvent::Key(event))) => {
+                  let _ = tx.send(Event::Key(event)).await;
+                  let _ = tx.send(Event::Render).await;
+                },
+                Some(Ok(TermEvent::Mouse(event))) if matches!(event.kind, MouseEventKind::Moved | MouseEventKind::Drag(_)) => {
+                  let _ = tx.send(Event::MouseMove(event.column, event.row)).await;
+                },
+                _ => {},
               }
             }
 

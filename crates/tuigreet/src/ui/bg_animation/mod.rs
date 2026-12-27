@@ -1,6 +1,7 @@
 //! Background animations rendered behind the login UI.
 
 pub mod doom;
+mod eyes;
 mod japan_fish;
 pub mod matrix;
 pub mod video;
@@ -13,6 +14,20 @@ use tui::{buffer::Buffer, layout::Rect, style::Color};
 pub trait Animation: Send + Sync {
   /// React to the current terminal size.
   fn resize(&mut self, area: Rect);
+
+  /// Physical glyph cell height/width ratio, not a change to the terminal font.
+  fn set_cell_aspect(&mut self, _aspect: f32) {}
+
+  /// Restrict effects that need to avoid the login UI to the free space.
+  fn set_layout(&mut self, _main: Rect, _protected: Rect) {}
+
+  /// Whether this animation requests terminal mouse reports.
+  fn wants_mouse(&self) -> bool {
+    false
+  }
+
+  /// Receive a terminal mouse position in character cells.
+  fn mouse_move(&mut self, _column: u16, _row: u16) {}
 
   /// Advance the animation by one frame.
   fn step(&mut self);
@@ -28,37 +43,43 @@ pub enum Kind {
   Matrix,
   Video,
   JapanFish,
+  Eyes,
 }
 
 /// Catalog entry for a registered animation kind.
 #[allow(dead_code)]
 pub struct KindInfo {
-  pub kind: Kind,
-  pub name: &'static str,
+  pub kind:  Kind,
+  pub name:  &'static str,
   pub label: &'static str,
 }
 
 /// Every registered animation kind, in menu display order.
 pub const KINDS: &[KindInfo] = &[
   KindInfo {
-    kind: Kind::Doom,
-    name: "doom",
+    kind:  Kind::Doom,
+    name:  "doom",
     label: "DOOM Fire",
   },
   KindInfo {
-    kind: Kind::Matrix,
-    name: "matrix",
+    kind:  Kind::Matrix,
+    name:  "matrix",
     label: "Matrix",
   },
   KindInfo {
-    kind: Kind::Video,
-    name: "video",
+    kind:  Kind::Video,
+    name:  "video",
     label: "GIF Background",
   },
   KindInfo {
     kind:  Kind::JapanFish,
     name:  "japan-fish",
     label: "Japan Fish",
+  },
+  KindInfo {
+    kind:  Kind::Eyes,
+    name:  "eyes",
+    label: "Eyes",
   },
 ];
 
@@ -70,6 +91,7 @@ impl Kind {
       "matrix" | "cmatrix" => Some(Self::Matrix),
       "video" | "gif" => Some(Self::Video),
       "japan-fish" => Some(Self::JapanFish),
+      "eyes" | "eye" => Some(Self::Eyes),
       _ => None,
     }
   }
@@ -82,6 +104,7 @@ pub enum AnimationSpec {
   Matrix(matrix::Options),
   Video(video::Options),
   JapanFish,
+  Eyes,
 }
 
 /// Construct an animation matching `spec`'s variant.
@@ -91,6 +114,7 @@ pub fn build(spec: &AnimationSpec) -> Box<dyn Animation> {
     AnimationSpec::Matrix(opts) => Box::new(matrix::Matrix::new(opts.clone())),
     AnimationSpec::Video(opts) => Box::new(video::Video::new(opts.clone())),
     AnimationSpec::JapanFish => Box::new(japan_fish::JapanFish::new()),
+    AnimationSpec::Eyes => Box::new(eyes::Eyes::new()),
   }
 }
 
@@ -103,6 +127,7 @@ impl Kind {
       Self::Matrix => AnimationSpec::Matrix(matrix::Options::default()),
       Self::Video => AnimationSpec::Video(video::Options::default()),
       Self::JapanFish => AnimationSpec::JapanFish,
+      Self::Eyes => AnimationSpec::Eyes,
     }
   }
 }
@@ -167,5 +192,7 @@ mod tests {
     assert_eq!(Kind::from_name("video"), Some(Kind::Video));
     assert_eq!(Kind::from_name("gif"), Some(Kind::Video));
     assert_eq!(Kind::from_name("japan-fish"), Some(Kind::JapanFish));
+    assert_eq!(Kind::from_name("eyes"), Some(Kind::Eyes));
+    assert_eq!(Kind::from_name("eye"), Some(Kind::Eyes));
   }
 }
