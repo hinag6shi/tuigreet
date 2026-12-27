@@ -2,6 +2,18 @@
 
 ## 0.12.0
 
+First release of the hinag6shi fork. On Arch Linux x86_64, download the
+`.pkg.tar.zst` file and `SHA256SUMS.txt`, then run:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.12.0-1-x86_64.pkg.tar.zst
+tuigreet --mock --background japan-fish
+```
+
+Standalone Linux executables are available for x86_64, aarch64, i686 and
+armv7 hard float. Use `chmod +x` on the downloaded executable before running it.
+
 ### Added
 
 - Switch between DOOM Fire, Matrix, Japan Fish and custom GIF backgrounds
@@ -9,8 +21,6 @@
 - GIF backgrounds support custom glyphs, colors, scaling, brightness, contrast,
   inversion and playback speed. Loading and caching run off the UI thread.
 - Preview the greeter without a running greetd instance using `--mock`.
-
-
 - Suspend and hibernate actions are now available from the power menu. They use
   `loginctl suspend` and `loginctl hibernate` by default.
 - `[power] suspend` and `[power] hibernate` configuration keys, plus the

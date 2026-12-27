@@ -1,53 +1,45 @@
 # tuigreet
 
+A terminal login screen for [greetd] with animated ASCII backgrounds.
+Pick a session, switch backgrounds with **F4**, or turn your own GIF into
+a looping backdrop. The login form clears the cells behind it as you type.
+
 [greetd]: https://git.sr.ht/~kennylevinsen/greetd
-[tuigreet]: https://github.com/apognu/tuigreet
-[the original author or tuigreet]: https://github.com/apognu
-[merged back into tuigreet]: https://github.com/tuigreet/tuigreet/pull/211
+[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.12.0
 
-Stylish, modern and extensible greeter for [greetd], built on top of the
-original [tuigreet] foundation with a focus on improved maintainability, a
-cleaner codebase, and a more polished user experience.
+## Arch Linux quick start
 
-This fork adds animated terminal backgrounds. Try Japan Fish with
-`tuigreet --mock --background japan-fish` or press F4 to switch backgrounds.
-See [Background animations](#background-animations) for GIF settings.
+Download `greetd-tuigreet-hinag6shi-bin-0.12.0-1-x86_64.pkg.tar.zst`
+and `SHA256SUMS.txt` from [v0.12.0][release]. Run these commands in the
+download directory. The package provides `greetd-tuigreet` and conflicts with
+the distribution package because both install `/usr/bin/tuigreet`.
 
-## Features
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.12.0-1-x86_64.pkg.tar.zst
+tuigreet --mock --background japan-fish
+```
 
-tuigreet provides a terminal-based authentication interface with session
-management, user selection, and power controls. The upstream project includes
-session launching from desktop files, username/session persistence, NSS-backed
-user menus, themeable UI components, and multi-language support.
+Mock mode lets you preview the interface without starting greetd.
+To use the background at login, add `--background japan-fish` to your
+existing tuigreet command in `/etc/greetd/config.toml`.
+See [configuration](#configuration) for session settings.
 
-This fork, as per its motivation to maintain tuigreet with much-desired features
-and stability, extends the original with TOML-based configuration (supporting
-both user and system config files with hot-reload), environment variable mapping
-for all options, detailed error messages with source context for config issues,
-multi-monitor terminal sizing (sizing the TTY to match a specific connected
-display via DRM), and exposes core functionality as a library. Some issues that
-are fixed from upstream are as follows.
+## Try a background
 
-<!-- TODO: this list is incomplete -->
+```sh
+tuigreet --mock --background doom
+tuigreet --mock --background matrix
+tuigreet --mock --background gif --video-path /path/to/animation.gif --video-color '#89b4fa'
+```
 
-- [tuigreet#156](https://github.com/apognu/tuigreet/issues/156)
-- [tuigreet#172](https://github.com/apognu/tuigreet/issues/172)
-- [tuigreet#178](https://github.com/apognu/tuigreet/issues/178)
-- [tuigreet#190](https://github.com/apognu/tuigreet/issues/190)
-
-Additional, and perhaps marginally less relevant work includes includes a bump
-to the Rust edition, MSRV changes, dependency updates, a deep scrub to the
-codebase, NixOS VM-based integration tests and other bugfixes such as but not
-limited to session wrapper behavior, UID handling, padding semantics, status bar
-rendering and so on.
-
-We also port _some_ of the previously open PRs, such as:
-
-- [tuigreet#94](https://github.com/apognu/tuigreet/pull/94)
+[Animation settings](#background-animations) ·
+[Linux binaries and source](#installing-tuigreet) ·
+[Themes](#theming) · [Changelog](CHANGELOG.md)
 
 ## Usage
 
-![Screenshot of tuigreet authentication interface](https://github.com/hinag6shi/tuigreet/blob/master/contrib/assets/screenshot.png)
+![Screenshot of tuigreet authentication interface](contrib/assets/screenshot.png)
 
 The default configuration of tuigreet is quite minimal, visually speaking. It
 only displays the authentication prompt and some minor information in the status
@@ -168,63 +160,31 @@ reduce the frame count to fit the budget (about four bytes per cell per frame).
 
 ## Installing Tuigreet
 
-[releases tab]: https://github.com/hinag6shi/tuigreet/releases/latest
+### Standalone Linux binaries
 
-Download the Linux x86_64 binary (glibc 2.39+) and `SHA256SUMS.txt` from
-the [releases tab].
-In the download directory, verify the checksum and preview the greeter.
+Choose a file from [v0.12.0][release] using `uname -m`. The binaries use
+GNU libc. On Arch Linux x86_64 you can also use the [pacman package](#arch-linux-quick-start).
+
+| Machine | Download |
+| --- | --- |
+| x86_64 (glibc 2.39+) | `tuigreet-0.12.0-x86_64` |
+| aarch64 | `tuigreet-0.12.0-aarch64` |
+| i686 | `tuigreet-0.12.0-i686` |
+| armv7l (hard float) | `tuigreet-0.12.0-armv7` |
+
+Download `SHA256SUMS.txt` alongside the executable. For example, on x86_64:
 
 ```sh
-sha256sum -c SHA256SUMS.txt
+sha256sum --check --ignore-missing SHA256SUMS.txt
 chmod +x tuigreet-0.12.0-x86_64
 ./tuigreet-0.12.0-x86_64 --mock --background japan-fish
 ```
 
 ### With Nix
 
-The primary method of installing tuigreet and even developing it is _Nix_. We
-provide a Nix flake to build the package from source using Nix. The easiest way
-of using the flake would be to create an overlay for yourself, overriding
-`pkgs.tuigreet` with the flake package. Simply point `tuigreet` to
-`inputs.tuigreet.packages.${prev.hostPlatform.system}.tuigreet` instead of
-overriding the `src`. This will completely replace the derivation, and build
-with the correct source automatically. In most cases **this is preferred to
-overwriting the Nixpkgs derivation**.
-
-This fork is not packaged in Nixpkgs, but it is trivial to use the Nixpkgs
-derivation with the updated source information, should you wish to run it. For
-example, you may create an overlay to override `pkgs.tuigreet` as follows:
-
-```nix
-[
-  (final: prev: {
-    tuigreet = prev.tuigreet.overrideAttrs (
-      finalAttrs: prevAttrs: {
-        version = "0.12.0"; # remember to update this version!
-
-        src = final.fetchFromGitHub {
-          inherit (prevAttrs.src) repo;
-          owner = "hinag6shi";
-          # update this with the tag you want to use, if ≠'version'
-          tag = "v${finalAttrs.version}";
-          # update this with the appropriate hash for your tag
-          hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-        };
-
-        cargoDeps = final.rustPlatform.fetchCargoVendor {
-          inherit (finalAttrs) src;
-          # update this with the appropriate cargo dependencies hash
-          hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
-        };
-      }
-    );
-  }
-]
+```sh
+nix run github:hinag6shi/tuigreet/v0.12.0 -- --mock --background japan-fish
 ```
-
-Please keep in mind that packaging steps might change in the future. You are
-encouraged to use the package provided by the flake unless you have a really
-good reason not to.
 
 ### From source
 
@@ -237,7 +197,7 @@ provided by the repository, or install it using something like `rustup`.
 $ git clone https://github.com/hinag6shi/tuigreet && cd tuigreet
 
 # Build in release mode
-$ cargo build --release
+$ cargo build --release --locked
 
 # You may then move it to somewhere you can use it. If on NixOS, refer to above
 # steps instead of trying to copy the binary.
@@ -258,14 +218,6 @@ $ mkdir /var/cache/tuigreet
 $ chown greeter:greeter /var/cache/tuigreet
 $ chmod 0755 /var/cache/tuigreet
 ```
-
-### Pre-built binaries
-
-[releases]: https://github.com/hinag6shi/tuigreet/releases
-
-Pre-built binaries of `tuigreet` for several architectures can be found in the
-[releases] section of this repository. You may download a binary for your
-architechture, and add it to your `PATH` to make it available on your system.
 
 ## Configuration
 
@@ -656,7 +608,7 @@ Below is a screenshot of the greeter with the following theme applied:
 
 Which results in the following:
 
-![Screenshot of tuigreet](https://github.com/hinag6shi/tuigreet/blob/master/contrib/assets/screenshot-themed.png)
+![Screenshot of tuigreet](contrib/assets/screenshot-themed.png)
 
 ### Visual mock-up mode
 
@@ -694,6 +646,16 @@ $ LD_PRELOAD=/path/to/libnss_wrapper.so cargo test --all-features # to run the w
 
 <!--markdownlint-enable MD013-->
 
+## Release automation
+
+Pull requests and pushes to `master` run Rust checks. The **Linux release**
+workflow builds four GNU/Linux executables and the Arch Linux x86_64 package.
+Run it manually on a branch to download test artifacts from Actions.
+
+For a release, update the workspace version, lockfile, download examples and
+changelog. Push a matching tag such as `v0.12.0`. After the checks and all
+builds pass, the workflow publishes the artifacts and `SHA256SUMS.txt`.
+
 ## License
 
 <!-- markdownlint-disable MD059 -->
@@ -705,25 +667,9 @@ exact conditions. An online copy is provided
 
 ### Attributions
 
-This repository has been forked from [tuigreet] due to the upstream inactivity,
-and the following radio silence due to the upstream inactivity, and the
-following radio silence. While I do hope that upstream comes back alive
-eventually, I have elected to maintain this fork for the time being, and I will
-_likely_ continue to do so for the foreseeable future due to my personal gripes
-with the previous state of the codebase. In short, this repository has been
-created as a fork to maintain tuigreet within my own time while incrementally
-improving the codebase, merging old PRs that have been stale for too long,
-fixing bugs and adding more features as I need them. Ultimately, I've "upgraded"
-the fork status to become almost entirely standalone with drastic refactors on
-the codebase. _If_ you are interested in using this fork, great. Let me know
-what you need, and I'll see what I can do for you. If you want to contribute,
-that's even better! Open a PR, and let's see where it takes us.
-
-A big thank you to the [original author](https://github.com/apognu) for their
-excellent efforts on tuigreet. While the upstream remains silent at the time of
-writing, it has served as a great base for this fork and ultimately the greeter
-it has evolved to be. I also want to extend my changes to any and all
-contributors who have supported tuigreet through issues and pull request on both
-repositories.
+This project builds on [NotAShelf’s fork](https://github.com/NotAShelf/tuigreet)
+of [tuigreet](https://github.com/tuigreet/tuigreet), originally written by
+[Antoine Popineau](https://github.com/apognu). Thanks to the contributors
+to both projects.
 
 <!-- markdownlint-enable MD059 -->

@@ -1,102 +1,109 @@
-name: Release build
-
-permissions:
-  contents: write
-  actions: write
-
+name: Linux release
 on:
   push:
-    tags:
-      - "[0-9]+.[0-9]+.[0-9]+"
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Tag to build'
-        required: true
+
+permissions:
+  contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: release-${{ github.ref }}
 
 jobs:
-  validate:
+  checks:
     uses: ./.github/workflows/rust.yml
 
-  build-cross:
+  build:
+    runs-on: ubuntu-24.04
     strategy:
+      fail-fast: false
       matrix:
-        arch:
-          - { name: "x86_64", os: "ubuntu-latest", target: "x86_64-unknown-linux-gnu", cross: false }
-          - { name: "aarch64", os: "ubuntu-latest", target: "aarch64-unknown-linux-gnu", cross: true }
-          - { name: "i686", os: "ubuntu-latest", target: "i686-unknown-linux-gnu", cross: true }
-          - { name: "armv7", os: "ubuntu-latest", target: "armv7-unknown-linux-gnueabihf", cross: true }
-
-    runs-on: ${{ matrix.arch.os }}
+        include:
+          - arch: x86_64
+            target: x86_64-unknown-linux-gnu
+          - arch: i686
+            target: i686-unknown-linux-gnu
+            packages: gcc-multilib
+          - arch: aarch64
+            target: aarch64-unknown-linux-gnu
+            packages: gcc-aarch64-linux-gnu libc6-dev-arm64-cross
+          - arch: armv7
+            target: armv7-unknown-linux-gnueabihf
+            packages: gcc-arm-linux-gnueabihf libc6-dev-armhf-cross
+    env:
+      CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+      CARGO_TARGET_ARMV7_UNKNOWN_LINUX_GNUEABIHF_LINKER: arm-linux-gnueabihf-gcc
+      TARGET: ${{ matrix.target }}
+      ARCH: ${{ matrix.arch }}
     steps:
-      - name: Get the version
-        id: version
-        run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "VERSION=${{ inputs.tag }}" >> $GITHUB_OUTPUT
-          else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Checkout
-        uses: actions/checkout@v7.0.0
-
-      - name: Install Rust Toolchain
-        uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@v4
         with:
-          targets: ${{ matrix.arch.target }}
-
+          persist-credentials: false
+      - name: Resolve workspace version
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - run: rustup target add "$TARGET"
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: cargo-cache-${{ matrix.arch.target }}
-
-      - name: Install cross
-        run: cargo install cross --version 0.2.5
-
-      - name: Build
+          key: ${{ matrix.target }}
+      - if: matrix.packages
+        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
+      - name: Build Linux executable
         run: |
-          cross build --release --target=${{ matrix.arch.target }}
-
-      - name: Rename artifact
-        run: mv target/${{ matrix.arch.target }}/release/tuigreet target/${{ matrix.arch.target }}/release/tuigreet-${{ steps.version.outputs.VERSION }}-${{ matrix.arch.name }}
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
+          cargo build --locked --release --target "$TARGET" -p tuigreet
+          install -Dm755 "target/$TARGET/release/tuigreet" "dist/tuigreet-$VERSION-$ARCH"
+          file dist/*
+      - name: Package for Arch Linux
+        if: matrix.arch == 'x86_64'
+        run: |
+          "dist/tuigreet-$VERSION-$ARCH" --version | grep -F "$VERSION"
+          mkdir packaging
+          cp contrib/arch/PKGBUILD dist/* packaging/
+          docker run --rm -v "$PWD/packaging:/build" -w /build \
+            -e TUIGREET_VERSION="$VERSION" \
+            -e TUIGREET_SHA256="$(sha256sum dist/* | cut -d' ' -f1)" \
+            archlinux:base-devel bash -euc '
+              useradd -m builder
+              chown -R builder /build
+              runuser -u builder -- makepkg --nodeps
+              pacman -Qip ./*.pkg.tar.zst
+              cmp pkg/*/usr/bin/tuigreet tuigreet-*-x86_64
+            '
+          cp packaging/*.pkg.tar.zst dist/
+      - uses: actions/upload-artifact@v4
         with:
-          name: tuigreet-${{ steps.version.outputs.VERSION }}-${{ matrix.arch.name }}
-          path: target/${{ matrix.arch.target }}/release/tuigreet-${{ steps.version.outputs.VERSION }}-${{ matrix.arch.name }}
+          name: linux-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
 
-  release:
-    runs-on: ubuntu-latest
-    needs: [validate, build-cross]
+  publish:
+    needs: [checks, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
-      - name: Get the version
-        id: version
-        run: |
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "VERSION=${{ inputs.tag }}" >> $GITHUB_OUTPUT
-          else
-            echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
-          fi
-      - name: Download artifacts
-        uses: actions/download-artifact@v8
+      - uses: actions/checkout@v4
         with:
-          path: target/out
-
-      - name: Generate checksums
-        run: |
-          cd target/out
-          sha256sum */* > SHA256SUMS.txt
-
-      - name: Create release
-        uses: ncipollo/release-action@v1
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
         with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          name: ${{ steps.version.outputs.VERSION }}
-          prerelease: false
-          tag: refs/tags/${{ steps.version.outputs.VERSION }}
-          artifacts: target/out/*/*,target/out/SHA256SUMS.txt
+          pattern: linux-*
+          merge-multiple: true
+          path: dist
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          awk -v v="$version" '/^## / { if (found) exit; found=($2==v); next } found' CHANGELOG.md > notes.md
+          test -s notes.md
+          cd dist
+          sha256sum tuigreet-* *.pkg.tar.zst > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "tuigreet $version" --notes-file ../notes.md ./*
