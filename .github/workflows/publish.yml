@@ -1,0 +1,66 @@
+name: Publish existing Linux build
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Linux release run ID for an existing version tag
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-existing-linux-build
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Verify the build came from this repository's release workflow
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .conclusion == "success" and .head_repository.full_name == $repo and
+            .path == ".github/workflows/release.yml" and .event == "workflow_dispatch"
+          ' run.json
+          echo "COMMIT=$(jq -r .head_sha run.json)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Match the existing tag and verify the artifact set
+        run: |
+          version=$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml","rb"))["workspace"]["package"]["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(git rev-parse "refs/tags/v$version^{commit}")" = "$COMMIT"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          awk -v v="$version" '/^## / { if (found) exit; found=($2==v); next } found' CHANGELOG.md > notes.md
+          test -s notes.md
+          mkdir dist
+          for arch in x86_64 aarch64 armv7 i686; do
+            gh run download "$RUN_ID" -n "linux-$arch" -D "artifacts/$arch"
+            cp "artifacts/$arch/tuigreet-$version-$arch" dist/
+          done
+          cp artifacts/x86_64/*.pkg.tar.zst dist/
+          cd dist
+          test "$(ls -1 | wc -l)" = 5
+          sha256sum tuigreet-* *.pkg.tar.zst > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+      - name: Complete a draft or create a release
+        run: |
+          tag="v$VERSION"
+          if gh release view "$tag" --json isDraft > release.json; then
+            jq -e .isDraft release.json
+            gh release upload "$tag" dist/* --clobber
+            gh release edit "$tag" --draft=false --notes-file notes.md
+          else
+            gh release create "$tag" --verify-tag --title "tuigreet $VERSION" --notes-file notes.md dist/*
+          fi

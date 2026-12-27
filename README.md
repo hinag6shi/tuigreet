@@ -655,6 +655,9 @@ Run it manually on a branch to download test artifacts from Actions.
 For a release, update the workspace version, lockfile, download examples and
 changelog. Push a matching tag such as `v0.12.0`. After the checks and all
 builds pass, the workflow publishes the artifacts and `SHA256SUMS.txt`.
+If publication is interrupted, run **Linux release** manually on the existing
+tag. Pass the successful run ID to **Publish existing Linux build** on master.
+It checks the commit against the version tag before completing a draft.
 
 ## License
 
