@@ -1,6 +1,7 @@
 //! Background animations rendered behind the login UI.
 
 pub mod doom;
+mod japan_fish;
 pub mod matrix;
 pub mod video;
 
@@ -26,6 +27,7 @@ pub enum Kind {
   Doom,
   Matrix,
   Video,
+  JapanFish,
 }
 
 /// Catalog entry for a registered animation kind.
@@ -53,6 +55,11 @@ pub const KINDS: &[KindInfo] = &[
     name: "video",
     label: "GIF Background",
   },
+  KindInfo {
+    kind:  Kind::JapanFish,
+    name:  "japan-fish",
+    label: "Japan Fish",
+  },
 ];
 
 impl Kind {
@@ -62,6 +69,7 @@ impl Kind {
       "doom" | "fire" => Some(Self::Doom),
       "matrix" | "cmatrix" => Some(Self::Matrix),
       "video" | "gif" => Some(Self::Video),
+      "japan-fish" => Some(Self::JapanFish),
       _ => None,
     }
   }
@@ -73,6 +81,7 @@ pub enum AnimationSpec {
   Doom(doom::Options),
   Matrix(matrix::Options),
   Video(video::Options),
+  JapanFish,
 }
 
 /// Construct an animation matching `spec`'s variant.
@@ -81,6 +90,7 @@ pub fn build(spec: &AnimationSpec) -> Box<dyn Animation> {
     AnimationSpec::Doom(opts) => Box::new(doom::Doom::new(opts.clone())),
     AnimationSpec::Matrix(opts) => Box::new(matrix::Matrix::new(opts.clone())),
     AnimationSpec::Video(opts) => Box::new(video::Video::new(opts.clone())),
+    AnimationSpec::JapanFish => Box::new(japan_fish::JapanFish::new()),
   }
 }
 
@@ -92,11 +102,13 @@ impl Kind {
       Self::Doom => AnimationSpec::Doom(doom::Options::default()),
       Self::Matrix => AnimationSpec::Matrix(matrix::Options::default()),
       Self::Video => AnimationSpec::Video(video::Options::default()),
+      Self::JapanFish => AnimationSpec::JapanFish,
     }
   }
 }
 
 /// Build an animation of the given kind using its default options.
+#[cfg(test)]
 pub fn build_default(kind: Kind) -> Box<dyn Animation> {
   build(&kind.default_spec())
 }
@@ -111,6 +123,7 @@ pub fn parse_color(s: &str) -> Option<Color> {
     .or_else(|| trimmed.strip_prefix("0X"));
   if let Some(hex) = hex
     && hex.len() == 6
+    && hex.is_ascii()
     && let Ok(r) = u8::from_str_radix(&hex[0..2], 16)
     && let Ok(g) = u8::from_str_radix(&hex[2..4], 16)
     && let Ok(b) = u8::from_str_radix(&hex[4..6], 16)
@@ -153,5 +166,6 @@ mod tests {
     assert_eq!(Kind::from_name("CMATRIX"), Some(Kind::Matrix));
     assert_eq!(Kind::from_name("video"), Some(Kind::Video));
     assert_eq!(Kind::from_name("gif"), Some(Kind::Video));
+    assert_eq!(Kind::from_name("japan-fish"), Some(Kind::JapanFish));
   }
 }

@@ -9,13 +9,9 @@ Stylish, modern and extensible greeter for [greetd], built on top of the
 original [tuigreet] foundation with a focus on improved maintainability, a
 cleaner codebase, and a more polished user experience.
 
-> [!IMPORTANT]
-> As of 12.08.2025, following a discussion with
-> [the original author or tuigreet] this fork has been **consolidated back into
-> the original repo**. This fork has now been archived, and all changes have
-> been [merged back into tuigreet]. Please ask your distro packagers to update
-> the repository location and update to the new release if you are interested in
-> the changes spearheaded by this fork.
+This fork adds animated terminal backgrounds. Try Japan Fish with
+`tuigreet --mock --background japan-fish` or press F4 to switch backgrounds.
+See [Background animations](#background-animations) for GIF settings.
 
 ## Features
 
@@ -51,7 +47,7 @@ We also port _some_ of the previously open PRs, such as:
 
 ## Usage
 
-![Screenshot of tuigreet authentication interface](https://github.com/notashelf/tuigreet/blob/master/contrib/assets/screenshot.png)
+![Screenshot of tuigreet authentication interface](https://github.com/hinag6shi/tuigreet/blob/master/contrib/assets/screenshot.png)
 
 The default configuration of tuigreet is quite minimal, visually speaking. It
 only displays the authentication prompt and some minor information in the status
@@ -97,7 +93,7 @@ while an animation is active (the UI otherwise ticks at the usual 2 FPS).
 Setting `--background none` (or omitting the flag) disables the feature
 entirely, in which case there is no per-frame cost.
 
-The following animation is available out of the box:
+The following animations are available out of the box:
 
 - `doom` - The classic DOOM fire effect. Two parameters control the shape of the
   flames: `--doom-height` (decay control, 1–9, default `6`) makes flames taller
@@ -109,44 +105,79 @@ The following animation is available out of the box:
   `--matrix-length MIN,MAX` (rows, default `6,18`) and fall speed with
   `--matrix-speed MIN,MAX` (rows-per-frame, default `0.30,1.10`); the three
   color bands are set together with `--matrix-colors HEAD,BRIGHT,DIM`.
+- `japan-fish` - Red and white fish swimming in a 39-second loop. Preview
+  it with `tuigreet --mock --background japan-fish` or set `kind = "japan-fish"`
+  in `[background]` to enable it at login.
+- `gif` (alias `video`) - Convert an animated GIF to colored ASCII. Set the
+  file with `--video-path` or `background.video.path`.
 
 You can also switch animations on the fly without restarting the greeter by
 hitting `F4`. This opens a small menu listing every available animation plus a
 `None` entry to disable the backdrop; selection rebuilds the active animation
-with that kind's default options. The hotkey is configurable through
+with the configured options and frame rate. The hotkey is configurable through
 `--kb-background` or the `background` field of the `[keybindings]` section, the
 same way the existing F2/F3/F12 menus are configured.
 
+#### GIF backgrounds
+
+Preview a file with the same permissions the greeter will need at login.
+Use an absolute path readable by the greeter account.
+
+```sh
+tuigreet --mock --background gif --video-path /path/to/animation.gif
+```
+
+For a muted blue silhouette, try this configuration. Omit `kind` to make the
+file available through F4 without starting playback at login.
+
+```toml
+[background]
+kind = "gif"
+fps = 24
+
+[background.video]
+path = "/path/to/animation.gif"
+scale_mode = "fill"
+charset = " .:+=*#@"
+color = "#729ac4"
+brightness = -8
+contrast = 130
+speed = 85
+invert = false
+```
+
+Each video setting has a matching CLI option, such as `--video-scale-mode fill`
+or `--video-brightness=-8`. Use `--video-invert` to reverse the glyph order.
+
+- `fit` centers the whole frame, `fill` crops the edges, and `stretch` uses
+  every terminal cell. The default is `fit`.
+- List single-cell characters from dark to bright. A leading space leaves
+  shadows empty. Try `" #"` for a sharp silhouette or `" .:-=+*#%@"` for
+  the default shading.
+- `original` keeps GIF colors, `gray` uses grayscale, and a named color or
+  `#RRGGBB` paints all glyphs in one color. A fixed color works well with
+  inverted glyphs on dark terminals.
+- Brightness (−100 to 100, default 0) and contrast (0 to 300%, default 100)
+  adjust glyph selection. Speed (10 to 400%, default 100) scales GIF timing
+  independently of the UI refresh rate. Frame delays have a 20 ms minimum.
+
+The greeter caches sampled frames by file, terminal size and scale mode.
+Changing colors, characters or speed reuses that cache. GIFs above 16 megapixels
+or 64 MiB of sampled frames are skipped with a log warning. For long clips,
+reduce the frame count to fit the budget (about four bytes per cell per frame).
+
 ## Installing Tuigreet
 
-[releases tab]: https://github.com/NotAShelf/tuigreet/releases/latest
+[releases tab]: https://github.com/hinag6shi/tuigreet/releases/latest
 
-There are various methods of installing Tuigreet, and you're recommended to pick
-the appropriate method for your distribution or preferred package manager. We
-provide pre-built binaries for tagged releases, which can be obtained from the
-[releases tab]. Additionally, the maintainers of this project maintain packages
-for the Arch Linux AUR and Nix via flakes. If none of those interest you, you
-may build from source. Should you wish to package this for your distribution,
-please do, and submit a pull request to update the readme with per-distribution
-instructions. We will be happy to review :)
+Download the Linux x86_64 binary (glibc 2.39+) and `SHA256SUMS.txt` from
+the [releases tab].
+In the download directory, verify the checksum and preview the greeter.
 
-### From the AUR
-
-[AUR]: https://aur.archlinux.org/packages?O=0&K=tuigreet-fork
-
-On ArchLinux, two distributions are available from the [AUR].
-`greetd-tuigreet-fork-bin` is the precompiled binary for the latest tagged
-release, and `greetd-tuigreet-fork-git` is available for the same tagged
-release, but you compile it yourself from the latest commit Those can be
-installed via your preferred AUR helper, e.g.:
-
-```bash
-# Install the built binary from the AUR. This uses tuigreet's own releases.
-$ yay -S greetd-tuigreet-fork-bin
-
-# Alternatively, use the -git version to build from source. This depends on
-# the Rust toolchain.
-$ yay -S greetd-tuigreet-fork-git
+```sh
+sha256sum -c SHA256SUMS.txt
+chmod +x tuigreet-0.12.0-x86_64
+./tuigreet-0.12.0-x86_64 --mock --background japan-fish
 ```
 
 ### With Nix
@@ -169,13 +200,13 @@ example, you may create an overlay to override `pkgs.tuigreet` as follows:
   (final: prev: {
     tuigreet = prev.tuigreet.overrideAttrs (
       finalAttrs: prevAttrs: {
-        version = "0.11.0"; # remember to update this version!
+        version = "0.12.0"; # remember to update this version!
 
         src = final.fetchFromGitHub {
           inherit (prevAttrs.src) repo;
-          owner = "NotAShelf";
+          owner = "hinag6shi";
           # update this with the tag you want to use, if ≠'version'
-          tag = finalAttrs.version;
+          tag = "v${finalAttrs.version}";
           # update this with the appropriate hash for your tag
           hash = "sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
         };
@@ -198,12 +229,12 @@ good reason not to.
 ### From source
 
 Building Tuigreet from source requires an installation of Rust's stable
-toolchain. Currently 1.90 and above is required. You may use the Nix devshell
+toolchain. Currently 1.95 and above is required. You may use the Nix devshell
 provided by the repository, or install it using something like `rustup`.
 
 ```sh
 # Clone the repository and navigate to it
-$ git clone https://github.com/NotAShelf/tuigreet && cd tuigreet
+$ git clone https://github.com/hinag6shi/tuigreet && cd tuigreet
 
 # Build in release mode
 $ cargo build --release
@@ -212,7 +243,7 @@ $ cargo build --release
 # steps instead of trying to copy the binary.
 # $ mv target/release/tuigreet /usr/local/bin/tuigreet
 # You can also use cargo to build and install from Git:
-# $ cargo install --git https://github.com/notashelf/stash --locked
+# $ cargo install --git https://github.com/hinag6shi/tuigreet --locked tuigreet
 ```
 
 > [!NOTE]
@@ -230,7 +261,7 @@ $ chmod 0755 /var/cache/tuigreet
 
 ### Pre-built binaries
 
-[releases]: https://github.com/NotAShelf/tuigreet/releases
+[releases]: https://github.com/hinag6shi/tuigreet/releases
 
 Pre-built binaries of `tuigreet` for several architectures can be found in the
 [releases] section of this repository. You may download a binary for your
@@ -625,7 +656,7 @@ Below is a screenshot of the greeter with the following theme applied:
 
 Which results in the following:
 
-![Screenshot of tuigreet](https://github.com/NotAShelf/tuigreet/blob/master/contrib/assets/screenshot-themed.png)
+![Screenshot of tuigreet](https://github.com/hinag6shi/tuigreet/blob/master/contrib/assets/screenshot-themed.png)
 
 ### Visual mock-up mode
 

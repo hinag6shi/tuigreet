@@ -5,7 +5,7 @@ version.workspace      = true
 edition.workspace      = true
 license.workspace      = true
 rust-version.workspace = true
-repository             = "https://github.com/notashelf/tuigreet"
+repository             = "https://github.com/hinag6shi/tuigreet"
 
 [[bin]]
 name = "tuigreet"
@@ -44,12 +44,13 @@ utmp-rs            = { workspace = true }
 uzers              = { workspace = true }
 zeroize            = { workspace = true }
 
-image   = { version = "0.25.10", default-features = false, features = ["gif"] }
-sha2    = "0.11.0"
-bincode = "1.3"
-serde   = { workspace = true, features = ["derive"] }
+image       = { version = "0.25.10", default-features = false, features = ["gif"] }
+sha2        = "0.11.0"
+bincode     = "1.3"
+miniz_oxide = "0.9.1"
+serde       = { workspace = true, features = ["derive"] }
+unicode-width = { workspace = true }
+tempfile      = { workspace = true }
 
 [dev-dependencies]
 greetd-stub   = { workspace = true }
-tempfile      = { workspace = true }
-unicode-width = { workspace = true }

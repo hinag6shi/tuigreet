@@ -31,7 +31,7 @@ use crate::{
   power::PowerOption,
   ui::{
     background::Background,
-    bg_animation::{self, Animation, AnimationSpec},
+    bg_animation::{self, Animation, AnimationSpec, Kind},
     common::{masked::MaskedString, menu::Menu},
     power::Power,
     sessions::{Session, SessionSource, SessionType},
@@ -150,6 +150,7 @@ pub struct Greeter {
   pub mock: bool,
   // Menu for the on-the-fly background switcher (F4 by default).
   pub backgrounds: Menu<Background>,
+  background_config: tuigreet_config::BackgroundConfig,
 
   // The software is waiting for a response from `greetd`.
   pub working: bool,
@@ -216,6 +217,7 @@ impl Default for Greeter {
       animation_fps: None,
       mock: false,
       backgrounds: Menu::default(),
+      background_config: Default::default(),
       working: false,
       done: false,
       exit: None,
@@ -809,7 +811,8 @@ impl Greeter {
     opts.optopt(
       "",
       "background",
-      "background animation to render behind the login UI ('doom' or 'none')",
+      "background animation behind the login UI (doom, matrix, gif/video, \
+       japan-fish, or none)",
       "NAME",
     );
     opts.optopt(
@@ -880,6 +883,31 @@ impl Greeter {
       "[fit|fill|stretch]",
     );
 
+    opts.optopt(
+      "",
+      "video-color",
+      "GIF original, gray, or a tint such as #80caff",
+      "COLOR",
+    );
+    opts.optopt(
+      "",
+      "video-brightness",
+      "GIF brightness offset (-100 to 100)",
+      "PERCENT",
+    );
+    opts.optopt(
+      "",
+      "video-contrast",
+      "GIF contrast (0 to 300, default 100)",
+      "PERCENT",
+    );
+    opts.optopt(
+      "",
+      "video-speed",
+      "GIF playback speed (10 to 400, default 100)",
+      "PERCENT",
+    );
+    opts.optflag("", "video-invert", "reverse the GIF glyph ramp");
     opts
   }
 
@@ -1129,22 +1157,18 @@ impl Greeter {
 
     let cli_config = tuigreet_config::parser::extract_cli_config(self.config());
     self.set_background_from_config(&cli_config.background);
-    self.populate_backgrounds_menu();
 
     Ok(())
   }
 
-  fn populate_backgrounds_menu(&mut self) {
+  fn populate_backgrounds_menu(&mut self, kind: Option<Kind>) {
     let title = fl!("title_background");
     let none_label = fl!("background_none");
     let options = crate::ui::background::options(&none_label);
-    // Highlight the first concrete kind when an animation is active,
-    // otherwise the synthetic "None" at index 0.
-    let selected = if self.animation.is_none() {
-      0
-    } else {
-      1.min(options.len() - 1)
-    };
+    let selected = options
+      .iter()
+      .position(|option| option.kind == kind)
+      .unwrap_or_default();
 
     self.backgrounds = Menu {
       title,
@@ -1158,17 +1182,7 @@ impl Greeter {
     else {
       return;
     };
-    match item.kind {
-      None => {
-        self.animation = None;
-        self.animation_fps = None;
-      },
-      Some(kind) => {
-        self.animation = Some(bg_animation::build_default(kind));
-        self.animation_fps = Some(ANIMATION_DEFAULT_FPS);
-      },
-    }
-    self.push_frame_rate();
+    self.activate_background(item.kind);
     if let Some(ref sender) = self.events {
       let sender = sender.clone();
       tokio::spawn(async move {
@@ -1181,18 +1195,24 @@ impl Greeter {
     &mut self,
     cfg: &tuigreet_config::BackgroundConfig,
   ) {
-    use crate::ui::bg_animation::{Kind, doom, matrix, video};
+    let kind = cfg.kind.as_deref().and_then(Kind::from_name);
+    if let Some(name) = cfg.kind.as_deref()
+      && kind.is_none()
+      && !name.trim().is_empty()
+      && !name.eq_ignore_ascii_case("none")
+    {
+      tracing::warn!("unknown background animation kind '{}', ignoring", name);
+    }
+    self.background_config = cfg.clone();
+    self.populate_backgrounds_menu(kind);
+    self.activate_background(kind);
+  }
 
-    let Some(kind) = cfg.kind.as_deref().and_then(Kind::from_name) else {
-      if let Some(name) = cfg.kind.as_deref()
-        && !name.trim().is_empty()
-        && !name.eq_ignore_ascii_case("none")
-      {
-        tracing::warn!(
-          "unknown background animation kind '{}', ignoring",
-          name
-        );
-      }
+  fn activate_background(&mut self, kind: Option<Kind>) {
+    use crate::ui::bg_animation::{doom, matrix, video};
+
+    let cfg = &self.background_config;
+    let Some(kind) = kind else {
       self.animation = None;
       self.animation_fps = None;
       self.push_frame_rate();
@@ -1229,24 +1249,8 @@ impl Greeter {
           mutate_chance: cfg.matrix.mutate_chance.unwrap_or(d.mutate_chance),
         })
       },
-      Kind::Video => {
-        let d = video::Options::default();
-        AnimationSpec::Video(video::Options {
-          path: cfg
-            .video
-            .path
-            .as_deref()
-            .map(std::path::PathBuf::from)
-            .unwrap_or(d.path),
-          charset: cfg.video.charset.clone().unwrap_or(d.charset),
-          scale_mode: cfg
-            .video
-            .scale_mode
-            .as_deref()
-            .map(video::ScaleMode::from_name)
-            .unwrap_or(d.scale_mode),
-        })
-      },
+      Kind::Video => AnimationSpec::Video(video::Options::from(&cfg.video)),
+      Kind::JapanFish => kind.default_spec(),
     };
     self.animation = Some(bg_animation::build(&spec));
     self.animation_fps = Some(cfg.fps.unwrap_or(ANIMATION_DEFAULT_FPS));
@@ -1427,7 +1431,6 @@ impl Greeter {
       config.layout.widgets.status_bar.show_caps_lock;
     // Animation
     self.set_background_from_config(&config.background);
-    self.populate_backgrounds_menu();
   }
 
   pub fn reload_sessions(&mut self) {
@@ -1518,7 +1521,7 @@ fn print_version() {
   println!(
     "Copyright (C) 2020 Antoine POPINEAU <https://github.com/apognu/tuigreet>."
   );
-  println!("Maintained by NotAShelf <https://github.com/NotAShelf/tuigreet>.");
+  println!("Fork of NotAShelf/tuigreet <{}>.", env!("CARGO_PKG_REPOSITORY"));
   println!("Licensed under GPLv3+ (GNU GPL version 3 or later).");
   println!();
   println!(

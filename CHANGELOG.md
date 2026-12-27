@@ -4,6 +4,13 @@
 
 ### Added
 
+- Switch between DOOM Fire, Matrix, Japan Fish and custom GIF backgrounds
+  with F4. Configure playback with `--background` or TOML.
+- GIF backgrounds support custom glyphs, colors, scaling, brightness, contrast,
+  inversion and playback speed. Loading and caching run off the UI thread.
+- Preview the greeter without a running greetd instance using `--mock`.
+
+
 - Suspend and hibernate actions are now available from the power menu. They use
   `loginctl suspend` and `loginctl hibernate` by default.
 - `[power] suspend` and `[power] hibernate` configuration keys, plus the

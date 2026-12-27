@@ -308,6 +308,21 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   if src.background.matrix.mutate_chance.is_some() {
     dest.background.matrix.mutate_chance = src.background.matrix.mutate_chance;
   }
+  if src.background.video.color.is_some() {
+    dest.background.video.color = src.background.video.color;
+  }
+  if src.background.video.brightness.is_some() {
+    dest.background.video.brightness = src.background.video.brightness;
+  }
+  if src.background.video.contrast.is_some() {
+    dest.background.video.contrast = src.background.video.contrast;
+  }
+  if src.background.video.speed.is_some() {
+    dest.background.video.speed = src.background.video.speed;
+  }
+  if src.background.video.invert.is_some() {
+    dest.background.video.invert = src.background.video.invert;
+  }
   if src.background.video.path.is_some() {
     dest.background.video.path = src.background.video.path;
   }
@@ -726,6 +741,13 @@ pub fn extract_cli_config(matches: &getopts::Matches) -> Config {
       config.background.matrix.min_speed = Some(lo);
       config.background.matrix.max_speed = Some(hi);
     }
+  }
+  config.background.video.color = matches.opt_str("video-color");
+  config.background.video.brightness = matches.opt_get("video-brightness").ok().flatten();
+  config.background.video.contrast = matches.opt_get("video-contrast").ok().flatten();
+  config.background.video.speed = matches.opt_get("video-speed").ok().flatten();
+  if matches.opt_present("video-invert") {
+    config.background.video.invert = Some(true);
   }
   if let Some(path) = matches.opt_str("video-path") {
     config.background.video.path = Some(path);

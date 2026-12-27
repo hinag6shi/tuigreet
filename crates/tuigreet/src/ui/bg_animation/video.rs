@@ -1,380 +1,417 @@
-//! GIF-backed animation: decodes a GIF once, downsamples it to the
-//! terminal's character grid, maps each cell to a glyph + RGB color, and
-//! caches the result to disk so subsequent runs just replay it.
-
+//! Sample GIFs off the UI thread. Cached RGBA grids can be reused across
+//! styles.
 use std::{
   fs,
-  io::BufReader,
+  io::{BufReader, BufWriter, Write},
   path::PathBuf,
-  time::{Instant, UNIX_EPOCH},
+  time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use image::{
-  AnimationDecoder, ImageBuffer, Rgba, RgbaImage, codecs::gif::GifDecoder,
-  imageops::FilterType,
+  AnimationDecoder,
+  ImageDecoder,
+  RgbaImage,
+  codecs::gif::GifDecoder,
+  imageops::{self, FilterType},
 };
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use tui::{
-  buffer::Buffer,
-  layout::{Position, Rect},
-  style::Color,
-};
+use tokio::sync::oneshot;
+use tui::{buffer::Buffer, layout::Rect, style::Color};
+use tuigreet_config::VideoConfig;
+use unicode_width::UnicodeWidthChar;
 
-use super::Animation;
+use super::{Animation, parse_color};
 
-/// Default glyph ramp, dark to bright.
 const DEFAULT_CHARSET: &str = " .:-=+*#%@";
+const MAX_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ScaleMode {
+#[derive(Debug, Clone, Copy)]
+enum Scale {
   Fit,
   Fill,
   Stretch,
 }
 
-impl ScaleMode {
-  pub fn from_name(name: &str) -> Self {
-    match name.trim().to_ascii_lowercase().as_str() {
-      "fill" => Self::Fill,
-      "stretch" => Self::Stretch,
-      _ => Self::Fit,
-    }
-  }
-
-  fn as_str(&self) -> &'static str {
-    match self {
-      Self::Fit => "fit",
-      Self::Fill => "fill",
-      Self::Stretch => "stretch",
-    }
-  }
+#[derive(Debug, Clone, Copy)]
+enum Palette {
+  Original,
+  Gray,
+  Tint(Color),
 }
 
 #[derive(Debug, Clone)]
 pub struct Options {
-  /// Path to the source GIF file.
-  pub path: PathBuf,
-  /// Glyph ramp from darkest to brightest.
-  pub charset: String,
-  /// How the source aspect ratio is fit into the terminal grid.
-  pub scale_mode: ScaleMode,
+  path:    PathBuf,
+  scale:   Scale,
+  palette: Palette,
+  ramp:    Vec<char>,
+  speed:   u16,
 }
 
 impl Default for Options {
   fn default() -> Self {
+    Self::from(&VideoConfig::default())
+  }
+}
+
+impl From<&VideoConfig> for Options {
+  fn from(cfg: &VideoConfig) -> Self {
+    let scale = match cfg
+      .scale_mode
+      .as_deref()
+      .unwrap_or("fit")
+      .trim()
+      .to_ascii_lowercase()
+      .as_str()
+    {
+      "fill" => Scale::Fill,
+      "stretch" => Scale::Stretch,
+      _ => Scale::Fit,
+    };
+    let palette = match cfg
+      .color
+      .as_deref()
+      .unwrap_or("original")
+      .trim()
+      .to_ascii_lowercase()
+      .as_str()
+    {
+      "gray" | "grey" => Palette::Gray,
+      "original" => Palette::Original,
+      name => {
+        parse_color(name)
+          .map(Palette::Tint)
+          .unwrap_or(Palette::Original)
+      },
+    };
+    let mut chars: Vec<_> = cfg
+      .charset
+      .as_deref()
+      .unwrap_or(DEFAULT_CHARSET)
+      .chars()
+      .filter(|ch| ch.width() == Some(1))
+      .collect();
+    if chars.is_empty() {
+      chars.extend(DEFAULT_CHARSET.chars());
+    }
+    if cfg.invert.unwrap_or(false) {
+      chars.reverse();
+    }
+    let contrast = f32::from(cfg.contrast.unwrap_or(100).min(300)) / 100.;
+    let offset = f32::from(cfg.brightness.unwrap_or(0).clamp(-100, 100)) / 100.;
+    let ramp = (0..256)
+      .map(|i| {
+        let level =
+          ((i as f32 / 255. - 0.5) * contrast + 0.5 + offset).clamp(0., 1.);
+        chars[(level * (chars.len() - 1) as f32).round() as usize]
+      })
+      .collect();
     Self {
-      path: PathBuf::new(),
-      charset: DEFAULT_CHARSET.to_string(),
-      scale_mode: ScaleMode::Fit,
+      path: cfg.path.as_deref().unwrap_or_default().into(),
+      scale,
+      palette,
+      ramp,
+      speed: cfg.speed.unwrap_or(100).clamp(10, 400),
     }
   }
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
-struct CachedCell {
-  ch: char,
-  r: u8,
-  g: u8,
-  b: u8,
-  a: u8,
+#[derive(Serialize, Deserialize)]
+struct Clip {
+  pixels: Vec<[u8; 4]>,
+  ends:   Vec<u64>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CachedFrame {
-  cells: Vec<CachedCell>,
-  delay_ms: u32,
+impl Clip {
+  fn valid(&self, size: usize) -> bool {
+    !self.ends.is_empty()
+      && self.ends[0] > 0
+      && self.ends.windows(2).all(|pair| pair[0] < pair[1])
+      && self.ends.len().checked_mul(size) == Some(self.pixels.len())
+  }
+
+  fn index(&self, elapsed: Duration, speed: u16) -> usize {
+    let time = elapsed.as_micros() * u128::from(speed) / 100_000
+      % u128::from(self.ends[self.ends.len() - 1]);
+    self.ends.partition_point(|&end| end <= time as u64)
+  }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct CachedVideo {
-  cols: u16,
-  rows: u16,
-  frames: Vec<CachedFrame>,
+impl Options {
+  fn cache_path(&self, w: u16, h: u16) -> Option<PathBuf> {
+    let meta = fs::metadata(&self.path).ok()?;
+    let modified = meta.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+    let mut hash = Sha256::new();
+    hash.update(b"gif-rgba-v1");
+    hash.update(self.path.as_os_str().as_encoded_bytes());
+    hash.update(modified.as_nanos().to_le_bytes());
+    hash.update(meta.len().to_le_bytes());
+    hash.update(w.to_le_bytes());
+    hash.update(h.to_le_bytes());
+    hash.update([self.scale as u8]);
+    let key: String =
+      hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+    Some(
+      dirs::cache_dir()?
+        .join("tuigreet/video")
+        .join(format!("{key}.bin")),
+    )
+  }
+
+  fn load(
+    &self,
+    w: u16,
+    h: u16,
+    sender: &oneshot::Sender<Clip>,
+  ) -> Result<Clip, Box<dyn std::error::Error>> {
+    use bincode::Options as _;
+    let size = usize::from(w) * usize::from(h);
+    let path = self.cache_path(w, h);
+    if let Some(ref path) = path
+      && let Ok(file) = fs::File::open(path)
+      && let Ok(clip) = bincode::options()
+        .with_limit(MAX_BYTES as u64)
+        .deserialize_from::<_, Clip>(BufReader::new(file))
+      && clip.valid(size)
+    {
+      return Ok(clip);
+    }
+    let decoder = GifDecoder::new(BufReader::new(fs::File::open(&self.path)?))?;
+    let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > 16_777_216 {
+      return Err("GIF exceeds 16 megapixels".into());
+    }
+    let mut clip = Clip {
+      pixels: Vec::new(),
+      ends:   Vec::new(),
+    };
+    let mut end = 0;
+    for frame in decoder.into_frames() {
+      if sender.is_closed() {
+        return Err("cancelled".into());
+      }
+      let frame = frame?;
+      if (clip.ends.len() + 1) * (size * 4 + 10) > MAX_BYTES {
+        return Err("GIF exceeds 64 MiB at this terminal size".into());
+      }
+      let (n, d) = frame.delay().numer_denom_ms();
+      end += u64::from((n / d.max(1)).max(20));
+      clip.ends.push(end);
+      let grid = self.sample(frame.buffer(), w, h);
+      clip.pixels.extend(grid.pixels().map(|pixel| pixel.0));
+    }
+    if !clip.valid(size) {
+      return Err("empty GIF".into());
+    }
+    if let Some(ref path) = path
+      && let Some(dir) = path.parent()
+      && fs::create_dir_all(dir).is_ok()
+      && let Ok(mut temp) = tempfile::NamedTempFile::new_in(dir)
+    {
+      let mut writer = BufWriter::new(&mut temp);
+      if bincode::options()
+        .serialize_into(&mut writer, &clip)
+        .is_ok()
+        && writer.flush().is_ok()
+      {
+        drop(writer);
+        let _ = temp.persist(path);
+      }
+    }
+    Ok(clip)
+  }
+
+  fn sample(&self, src: &RgbaImage, w: u16, h: u16) -> RgbaImage {
+    let (w, h) = (u32::from(w), u32::from(h));
+    let (sw, sh) = src.dimensions();
+    let ratio = sw as f64 / sh as f64;
+    let target = w as f64 / (2 * h) as f64;
+    let filter = FilterType::Triangle;
+    match self.scale {
+      Scale::Stretch => imageops::resize(src, w, h, filter),
+      Scale::Fill => {
+        // Crop before resizing to bound intermediate buffers on wide GIFs.
+        let cw = ((sh as f64 * target).round() as u32).clamp(1, sw);
+        let ch = ((sw as f64 / target).round() as u32).clamp(1, sh);
+        let crop =
+          imageops::crop_imm(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch);
+        imageops::resize(&*crop, w, h, filter)
+      },
+      Scale::Fit => {
+        let rw = ((2. * h as f64 * ratio).round() as u32).clamp(1, w);
+        let rh = ((w as f64 / (2. * ratio)).round() as u32).clamp(1, h);
+        let mut grid = RgbaImage::new(w, h);
+        let resized = imageops::resize(src, rw, rh, filter);
+        imageops::replace(
+          &mut grid,
+          &resized,
+          ((w - rw) / 2).into(),
+          ((h - rh) / 2).into(),
+        );
+        grid
+      },
+    }
+  }
 }
 
 pub struct Video {
-  width: u16,
-  height: u16,
-  opts: Options,
-  frames: Vec<CachedFrame>,
-  cum_ms: Vec<u64>,
-  total_ms: u64,
-  start: Instant,
-  cur: usize,
-  load_error: bool,
+  opts:    Options,
+  size:    (u16, u16),
+  load_at: Option<Instant>,
+  pending: Option<oneshot::Receiver<Clip>>,
+  clip:    Option<Clip>,
+  start:   Instant,
+  frame:   usize,
 }
 
 impl Video {
   pub fn new(opts: Options) -> Self {
     Self {
-      width: 0,
-      height: 0,
       opts,
-      frames: Vec::new(),
-      cum_ms: Vec::new(),
-      total_ms: 0,
+      size: (0, 0),
+      pending: None,
+      load_at: None,
+      clip: None,
       start: Instant::now(),
-      cur: 0,
-      load_error: false,
+      frame: 0,
     }
   }
 
-  fn cache_path(&self, cols: u16, rows: u16) -> Option<PathBuf> {
-    let meta = fs::metadata(&self.opts.path).ok()?;
-    let mtime = meta
-      .modified()
-      .ok()?
-      .duration_since(UNIX_EPOCH)
-      .ok()?
-      .as_secs();
-    let len = meta.len();
-
-    let mut hasher = Sha256::new();
-    hasher.update(self.opts.path.to_string_lossy().as_bytes());
-    hasher.update(mtime.to_le_bytes());
-    hasher.update(len.to_le_bytes());
-    hasher.update(cols.to_le_bytes());
-    hasher.update(rows.to_le_bytes());
-    hasher.update(self.opts.charset.as_bytes());
-    hasher.update(self.opts.scale_mode.as_str().as_bytes());
-    let hash: String = hasher
-      .finalize()
-      .iter()
-      .map(|b| format!("{b:02x}"))
-      .collect();
-
-    let base = dirs::cache_dir().unwrap_or_else(std::env::temp_dir);
-    Some(
-      base
-        .join("tuigreet")
-        .join("video")
-        .join(format!("{hash}.bin")),
-    )
-  }
-
-  fn load_or_build(&mut self, cols: u16, rows: u16) {
-    self.load_error = false;
-    self.frames.clear();
-    self.cum_ms.clear();
-    self.total_ms = 0;
-    self.cur = 0;
-    self.start = Instant::now();
-
-    if cols == 0 || rows == 0 || self.opts.path.as_os_str().is_empty() {
-      self.load_error = true;
-      return;
-    }
-
-    let cache_path = self.cache_path(cols, rows);
-
-    if let Some(ref cp) = cache_path
-      && let Ok(bytes) = fs::read(cp)
-      && let Ok(cached) = bincode::deserialize::<CachedVideo>(&bytes)
-      && cached.cols == cols
-      && cached.rows == rows
-    {
-      self.finish_load(cached.frames);
-      return;
-    }
-
-    match self.decode_and_build(cols, rows) {
-      Ok(frames) => {
-        if let Some(ref cp) = cache_path {
-          let cached = CachedVideo {
-            cols,
-            rows,
-            frames: frames.clone(),
-          };
-          if let Ok(bytes) = bincode::serialize(&cached) {
-            if let Some(parent) = cp.parent() {
-              let _ = fs::create_dir_all(parent);
-            }
-            let _ = fs::write(cp, bytes);
+  fn start_load(&mut self) {
+    let size = self.size;
+    let opts = self.opts.clone();
+    let (tx, rx) = oneshot::channel();
+    self.pending = Some(rx);
+    if let Err(err) =
+      std::thread::Builder::new()
+        .name("gif".into())
+        .spawn(move || {
+          if tx.is_closed() {
+            return;
           }
-        }
-        self.finish_load(frames);
-      },
-      Err(_) => {
-        self.load_error = true;
-      },
-    }
-  }
-
-  fn finish_load(&mut self, frames: Vec<CachedFrame>) {
-    let mut acc = 0u64;
-    let mut cum = Vec::with_capacity(frames.len());
-    for f in &frames {
-      cum.push(acc);
-      acc += f.delay_ms.max(1) as u64;
-    }
-    self.total_ms = acc.max(1);
-    self.cum_ms = cum;
-    self.frames = frames;
-    self.load_error = self.frames.is_empty();
-  }
-
-  fn decode_and_build(
-    &self,
-    cols: u16,
-    rows: u16,
-  ) -> Result<Vec<CachedFrame>, ()> {
-    let file = fs::File::open(&self.opts.path).map_err(|_| ())?;
-    let decoder = GifDecoder::new(BufReader::new(file)).map_err(|_| ())?;
-    let charset: Vec<char> = self.opts.charset.chars().collect();
-    let charset = if charset.is_empty() {
-      DEFAULT_CHARSET.chars().collect::<Vec<_>>()
-    } else {
-      charset
-    };
-
-    let mut out = Vec::new();
-    for frame in decoder.into_frames() {
-      let frame = frame.map_err(|_| ())?;
-      let delay_ms: u32 = {
-        let (n, d) = frame.delay().numer_denom_ms();
-        if d == 0 { 100 } else { n / d.max(1) }
-      };
-      let buf = frame.into_buffer();
-      let cells =
-        Self::build_cells(&buf, cols, rows, self.opts.scale_mode, &charset);
-      out.push(CachedFrame {
-        cells,
-        delay_ms: delay_ms.max(20),
-      });
-    }
-    if out.is_empty() {
-      return Err(());
-    }
-    Ok(out)
-  }
-
-  fn build_cells(
-    src: &RgbaImage,
-    cols: u16,
-    rows: u16,
-    mode: ScaleMode,
-    charset: &[char],
-  ) -> Vec<CachedCell> {
-    let canvas_w = cols.max(1) as u32;
-    let canvas_h = rows.max(1) as u32 * 2;
-    let src_w = src.width().max(1) as f32;
-    let src_h = src.height().max(1) as f32;
-
-    let canvas: RgbaImage = match mode {
-      ScaleMode::Stretch => {
-        image::imageops::resize(src, canvas_w, canvas_h, FilterType::Triangle)
-      },
-      ScaleMode::Fit => {
-        let scale = (canvas_w as f32 / src_w).min(canvas_h as f32 / src_h);
-        let rw = ((src_w * scale).round() as u32).max(1);
-        let rh = ((src_h * scale).round() as u32).max(1);
-        let resized =
-          image::imageops::resize(src, rw, rh, FilterType::Triangle);
-        let mut c: RgbaImage =
-          ImageBuffer::from_pixel(canvas_w, canvas_h, Rgba([0, 0, 0, 0]));
-        let ox = ((canvas_w as i64 - rw as i64) / 2).max(0) as i64;
-        let oy = ((canvas_h as i64 - rh as i64) / 2).max(0) as i64;
-        image::imageops::overlay(&mut c, &resized, ox, oy);
-        c
-      },
-      ScaleMode::Fill => {
-        let scale = (canvas_w as f32 / src_w).max(canvas_h as f32 / src_h);
-        let rw = ((src_w * scale).round() as u32).max(canvas_w);
-        let rh = ((src_h * scale).round() as u32).max(canvas_h);
-        let resized =
-          image::imageops::resize(src, rw, rh, FilterType::Triangle);
-        let x = (rw - canvas_w) / 2;
-        let y = (rh - canvas_h) / 2;
-        image::imageops::crop_imm(&resized, x, y, canvas_w, canvas_h).to_image()
-      },
-    };
-
-    let mut cells = Vec::with_capacity(cols as usize * rows as usize);
-    for row in 0..rows {
-      for col in 0..cols {
-        let y0 = row as u32 * 2;
-        let p0 = canvas.get_pixel(col as u32, y0);
-        let p1 = canvas.get_pixel(col as u32, (y0 + 1).min(canvas_h - 1));
-
-        let r = ((p0[0] as u16 + p1[0] as u16) / 2) as u8;
-        let g = ((p0[1] as u16 + p1[1] as u16) / 2) as u8;
-        let b = ((p0[2] as u16 + p1[2] as u16) / 2) as u8;
-        let a = ((p0[3] as u16 + p1[3] as u16) / 2) as u8;
-
-        let ch = if a < 16 {
-          ' '
-        } else {
-          let luma = 0.2126 * r as f32 + 0.7152 * g as f32 + 0.0722 * b as f32;
-          let idx =
-            ((luma / 255.0) * (charset.len() - 1) as f32).round() as usize;
-          charset[idx.min(charset.len() - 1)]
-        };
-
-        cells.push(CachedCell { ch, r, g, b, a });
-      }
-    }
-    cells
-  }
-
-  fn current_frame_index(&self) -> usize {
-    if self.frames.is_empty() {
-      return 0;
-    }
-    let elapsed = (Instant::now().duration_since(self.start).as_millis()
-      as u64)
-      % self.total_ms;
-    match self.cum_ms.binary_search(&elapsed) {
-      Ok(i) => i,
-      Err(i) => i.saturating_sub(1),
+          match opts.load(size.0, size.1, &tx) {
+            Ok(clip) => {
+              let _ = tx.send(clip);
+            },
+            Err(err) if !tx.is_closed() => {
+              tracing::warn!("GIF {}: {err}", opts.path.display())
+            },
+            Err(_) => (),
+          }
+        })
+    {
+      tracing::warn!("GIF worker: {err}");
     }
   }
 }
 
 impl Animation for Video {
   fn resize(&mut self, area: Rect) {
-    if area.width == self.width
-      && area.height == self.height
-      && !self.frames.is_empty()
-    {
+    let size = (area.width, area.height);
+    if self.size == size {
       return;
     }
-    self.width = area.width;
-    self.height = area.height;
-    self.load_or_build(area.width, area.height);
+    self.size = size;
+    self.clip = None;
+    self.pending = None;
+    self.load_at = None;
+    if area.is_empty() || self.opts.path.as_os_str().is_empty() {
+      return;
+    }
+    self.load_at = Some(Instant::now() + Duration::from_millis(100));
   }
 
   fn step(&mut self) {
-    if self.load_error || self.frames.is_empty() {
-      return;
+    if self
+      .load_at
+      .is_some_and(|deadline| Instant::now() >= deadline)
+    {
+      self.load_at = None;
+      self.start_load();
     }
-    self.cur = self.current_frame_index();
+    if let Some(rx) = &mut self.pending {
+      match rx.try_recv() {
+        Ok(clip) => {
+          self.clip = Some(clip);
+          self.pending = None;
+        },
+        Err(oneshot::error::TryRecvError::Empty) => return,
+        Err(_) => self.pending = None,
+      }
+    }
+    if let Some(clip) = &self.clip {
+      self.frame = clip.index(self.start.elapsed(), self.opts.speed);
+    }
   }
 
   fn render(&self, area: Rect, buf: &mut Buffer) {
-    if self.load_error || self.frames.is_empty() {
+    let Some(clip) = &self.clip else {
       return;
-    }
-    let frame = &self.frames[self.cur.min(self.frames.len() - 1)];
-    let w = self.width as usize;
-
-    for ly in 0..self.height {
-      for lx in 0..self.width {
-        let idx = ly as usize * w + lx as usize;
-        let Some(cell) = frame.cells.get(idx) else {
-          continue;
-        };
-        if cell.a < 16 {
-          continue;
-        }
-        let x = area.x + lx;
-        let y = area.y + ly;
-        if let Some(out) = buf.cell_mut(Position { x, y }) {
-          out.set_char(cell.ch);
-          out.set_fg(Color::Rgb(cell.r, cell.g, cell.b));
-          out.set_bg(Color::Reset);
-        }
+    };
+    let width = usize::from(self.size.0);
+    let size = width * usize::from(self.size.1);
+    let offset = self.frame * size;
+    for (i, &[r, g, b, a]) in
+      clip.pixels[offset..offset + size].iter().enumerate()
+    {
+      if a < 16 {
+        continue;
+      }
+      let luma =
+        ((54 * u32::from(r) + 183 * u32::from(g) + 19 * u32::from(b) + 128)
+          >> 8) as u8;
+      let ch = self.opts.ramp[usize::from(luma)];
+      if ch == ' ' {
+        continue;
+      }
+      let color = match self.opts.palette {
+        Palette::Original => Color::Rgb(r, g, b),
+        Palette::Gray => Color::Rgb(luma, luma, luma),
+        Palette::Tint(color) => color,
+      };
+      let pos = (area.x + (i % width) as u16, area.y + (i / width) as u16);
+      if let Some(cell) = buf.cell_mut(pos) {
+        cell.set_char(ch).set_fg(color);
       }
     }
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn gif_delays_scale_and_loop() {
+    let clip = Clip {
+      pixels: vec![],
+      ends:   vec![100, 400],
+    };
+    assert_eq!(clip.index(Duration::from_millis(49), 200), 0);
+    assert_eq!(clip.index(Duration::from_millis(50), 200), 1);
+    assert_eq!(clip.index(Duration::from_millis(200), 200), 0);
+  }
+
+  #[test]
+  fn inverted_tint_respects_transparency_and_cell_width() {
+    let mut video = Video::new(Options::from(&VideoConfig {
+      charset: Some(" 界#".into()),
+      invert: Some(true),
+      color: Some("#123456".into()),
+      ..Default::default()
+    }));
+    video.size = (3, 1);
+    video.clip = Some(Clip {
+      pixels: vec![[0, 0, 0, 255], [255; 4], [0; 4]],
+      ends:   vec![100],
+    });
+    let area = Rect::new(0, 0, 3, 1);
+    let mut buf = Buffer::empty(area);
+    video.render(area, &mut buf);
+    assert_eq!(buf[(0, 0)].symbol(), "#");
+    assert_eq!(buf[(0, 0)].fg, Color::Rgb(18, 52, 86));
+    assert_eq!(buf[(1, 0)].symbol(), " ");
+    assert_eq!(buf[(2, 0)].symbol(), " ");
   }
 }

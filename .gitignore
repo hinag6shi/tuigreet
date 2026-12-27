@@ -1,4 +1,5 @@
 /target
+/ideas/
 /contrib/man/*.roff
 
 .vscode/

@@ -522,7 +522,7 @@ pub struct ThemeConfig {
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq)]
 pub struct BackgroundConfig {
   /// Which animation to run. `None` or `"none"` disables animations.
-  /// Currently supported: `"doom"`, `"matrix"`.
+  /// Currently supported: `"doom"`, `"matrix"`, `"video"`, `"japan-fish"`.
   #[serde(default)]
   pub kind: Option<String>,
 
@@ -622,6 +622,16 @@ pub struct VideoConfig {
   /// "fit", "fill", or "stretch" (default: "fit").
   #[serde(default)]
   pub scale_mode: Option<String>,
+  /// GIF original, gray, or a tint such as #80caff.
+  pub color: Option<String>,
+  /// GIF brightness offset (-100 to 100).
+  pub brightness: Option<i16>,
+  /// GIF contrast (0 to 300, default 100).
+  pub contrast: Option<u16>,
+  /// GIF playback speed (10 to 400, default 100).
+  pub speed: Option<u16>,
+  /// GIF reverse the GIF glyph ramp.
+  pub invert: Option<bool>,
 }
 
 /// Greeting alignment options
