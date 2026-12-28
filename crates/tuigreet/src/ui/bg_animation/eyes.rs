@@ -17,8 +17,8 @@ const MIN_HEIGHT: u16 = 5;
 const MAX_HEIGHT: u16 = 12;
 const OPENING_MS: u64 = 180;
 const CLOSING_MS: u64 = 160;
-const MIN_LIFE_MS: u64 = 3_000;
-const MAX_LIFE_MS: u64 = 7_000;
+const MIN_LIFE_MS: u64 = 8_000;
+const MAX_LIFE_MS: u64 = 16_000;
 const MAX_EYES: usize = 12;
 const GLYPHS: &[u8] = b".,:;irsXA#%@";
 
