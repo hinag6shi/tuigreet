@@ -57,10 +57,29 @@ the selection, left-click a row to choose it, and right-click to go back.
 Power actions require Enter after selection. These controls work with any
 background, including no background. Eyes and Dragon also follow the pointer.
 
-On a Linux virtual console, the optional GPM daemon supplies mouse events.
-The greeter subscribes to its own VT via `/dev/gpmctl`. Without GPM or if the
-connection is denied, keyboard controls remain available. No membership in
-the input group is needed.
+#### Mouse support on Linux virtual consoles (TTY)
+
+When greetd starts tuigreet on a Linux virtual console, GPM (General Purpose
+Mouse) sends movement, clicks, and scrolling to tuigreet through
+`/dev/gpmctl`. Tuigreet draws the pointer and handles the menus. Terminal
+emulators with mouse reporting work without GPM.
+
+On Arch Linux, install GPM and start it now and at boot.
+
+```sh
+sudo pacman -S --needed gpm
+sudo systemctl enable --now gpm.service
+```
+
+At the next login screen, move the mouse to reveal the pointer. If it stays
+hidden, check that `systemctl is-active gpm.service` prints `active` and that
+`test -S /dev/gpmctl && echo ready` prints `ready`. Tuigreet listens only
+on its own virtual console. The greeter user does not need to join the
+`input` group. Keyboard controls remain available if GPM is unavailable.
+
+#### Cursor appearance
+
+To customize the pointer, edit the `[terminal]` section of your tuigreet config.
 
 ```toml
 [terminal]
@@ -69,7 +88,8 @@ mouse_hide_ms = 2500    # 0 keeps the pointer visible until a key is pressed
 ```
 
 The default ring preserves the cell background. If your console font lacks a
-glyph, use `cross` for an ASCII pointer. Use `off` to disable GPM at startup.
+glyph, use `cross` for an ASCII pointer. Setting `mouse_cursor = "off"` skips
+the GPM connection when tuigreet starts and leaves the system service running.
 The cursor appears on the first mouse event and hides on keyboard input.
 To preview the software cursor in a terminal emulator, set an explicit style
 in a config file and run `tuigreet --mock --config ./preview.toml --background eyes`.
