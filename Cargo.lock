@@ -2158,7 +2158,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "ansi-to-tui",
  "bincode",
@@ -2198,7 +2198,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-config"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "chrono",
  "codespan-reporting",
@@ -2211,7 +2211,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-locales"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
@@ -2220,7 +2220,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-system"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "tempfile",
  "tracing",
@@ -2229,7 +2229,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-theme"
-version = "0.13.0"
+version = "0.14.0"
 dependencies = [
  "ratatui",
  "tuigreet-config",
@@ -2237,7 +2237,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-types"
-version = "0.13.0"
+version = "0.14.0"
 
 [[package]]
 name = "type-map"

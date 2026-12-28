@@ -1,5 +1,26 @@
 # tuigreet Changelog
 
+## 0.14.0
+
+Dragon is a new red-and-gold ASCII background. It follows the pointer in
+terminals that report mouse movement and swims on its own on a Linux
+virtual console. Its 80 body segments follow the path of the head, and
+the whiskers trail behind as it turns.
+
+Preview it with `tuigreet --mock --background dragon`. To enable it at
+login, set `kind = "dragon"` in the `[background]` section of your config.
+
+### Arch Linux x86_64
+
+Download the package and `SHA256SUMS.txt` into the same directory, then run
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.14.0-1-x86_64.pkg.tar.zst
+```
+
+Standalone Linux binaries are available for x86_64, aarch64, i686 and armv7 hard float.
+
 ## 0.13.0
 
 Try the new Eyes background with `tuigreet --mock --background eyes`.
