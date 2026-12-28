@@ -1,5 +1,27 @@
 # tuigreet Changelog
 
+## 0.15.0
+
+Click status actions and menu rows, scroll through choices, and right-click
+to go back. Power actions still require Enter. Eyes now stay open for
+8–16 seconds.
+
+Linux virtual consoles can use the optional GPM daemon. The default ring
+cursor hides when you type or after 2.5 seconds of inactivity. Configure
+`mouse_cursor` and `mouse_hide_ms` in `[terminal]`. Keyboard input works
+without GPM. The GPM integration was tested with simulated socket events.
+
+### Arch Linux x86_64
+
+Download the package and `SHA256SUMS.txt` into the same directory, then run
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.15.0-1-x86_64.pkg.tar.zst
+```
+
+Standalone Linux binaries are available for x86_64, aarch64, i686 and armv7 hard float.
+
 ## 0.14.0
 
 Dragon is a new red-and-gold ASCII background. It follows the pointer in
