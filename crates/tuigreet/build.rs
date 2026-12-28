@@ -1,8 +1,11 @@
 use std::{env, process::Command};
 
 fn main() {
-  let version =
-    git_version().unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
+  let version = git_version()
+    .filter(|v| {
+      v.split(".r").next() == Some(concat!("v", env!("CARGO_PKG_VERSION")))
+    })
+    .unwrap_or_else(|| env!("CARGO_PKG_VERSION").to_string());
   println!("cargo:rustc-env=VERSION={version}");
   println!("cargo:rustc-env=TARGET={}", env::var("TARGET").unwrap());
 }
