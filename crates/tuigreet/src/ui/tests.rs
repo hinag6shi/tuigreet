@@ -30,7 +30,9 @@ async fn render_ui(
   let (backend, buffer, _rx) = TestBackend::new(width, height);
   let mut terminal = Terminal::new(backend).unwrap();
 
-  ui::draw(greeter.clone(), &mut terminal).await.unwrap();
+  ui::draw(greeter.clone(), &mut terminal, true)
+    .await
+    .unwrap();
 
   let locked_buffer = buffer.lock().unwrap();
   locked_buffer.clone()
@@ -956,4 +958,139 @@ async fn test_dragon_keeps_login_and_status_legible() {
     }
   }
   assert!(painted > 18, "Dragon should paint outside the form");
+}
+
+#[tokio::test]
+async fn mouse_uses_rendered_buttons_and_menu_rows() {
+  use crossterm::event::{
+    KeyCode,
+    KeyModifiers,
+    MouseButton,
+    MouseEvent,
+    MouseEventKind,
+  };
+  let greeter = test_greeter();
+  {
+    let mut g = greeter.write().await;
+    g.mode = Mode::Username;
+    g.status_show_background = true;
+    g.kb_background = 9;
+    g.backgrounds.options = ui::background::options("None");
+  }
+  let buffer = render_ui(greeter.clone(), 150, 40).await;
+  let (x, y) = (0..40)
+    .find_map(|y| {
+      get_line(&buffer, y, 150)
+        .chars()
+        .collect::<Vec<_>>()
+        .windows(2)
+        .position(|w| w == ['F', '9'])
+        .map(|x| (x as u16, y))
+    })
+    .unwrap();
+  let click = MouseEvent {
+    kind:      MouseEventKind::Down(MouseButton::Left),
+    column:    x,
+    row:       y,
+    modifiers: KeyModifiers::empty(),
+  };
+  let ipc = crate::ipc::Ipc::new();
+  crate::keyboard::handle_mouse(greeter.clone(), click, ipc.clone())
+    .await
+    .unwrap();
+  assert_eq!(greeter.read().await.mode, Mode::Background);
+  render_ui(greeter.clone(), 150, 40).await;
+  let rows = greeter.read().await.mouse.rows;
+  let row = MouseEvent {
+    column: rows.x,
+    row: rows.y + 1,
+    ..click
+  };
+  crate::keyboard::handle_mouse(
+    greeter.clone(),
+    MouseEvent {
+      kind: MouseEventKind::ScrollDown,
+      ..row
+    },
+    ipc,
+  )
+  .await
+  .unwrap();
+  let mut g = greeter.write().await;
+  assert_eq!(g.backgrounds.selected, 1);
+  assert_eq!(
+    ui::mouse_key(&mut g, MouseEvent {
+      kind: MouseEventKind::Down(MouseButton::Right),
+      ..row
+    }),
+    Some(KeyCode::Esc)
+  );
+  assert_eq!(ui::mouse_key(&mut g, MouseEvent { column: 0, ..row }), None);
+  assert_eq!(
+    ui::mouse_key(&mut g, MouseEvent { row: rows.y, ..row }),
+    Some(KeyCode::Enter)
+  );
+  assert_eq!(g.backgrounds.selected, 0);
+  g.mode = Mode::Power;
+  assert_eq!(ui::mouse_key(&mut g, row), None);
+  g.powers.options = vec![Default::default(); 2];
+  drop(g);
+  render_ui(greeter.clone(), 150, 40).await;
+  let mut g = greeter.write().await;
+  let rows = g.mouse.rows;
+  assert_eq!(
+    ui::mouse_key(&mut g, MouseEvent {
+      column: rows.x,
+      row: rows.y + 1,
+      ..click
+    }),
+    Some(KeyCode::Null)
+  );
+  assert_eq!(g.powers.selected, 1);
+}
+
+#[tokio::test]
+async fn console_cursor_styles_timeout_and_keyboard() {
+  use std::time::{Duration, Instant};
+
+  use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+  use tuigreet_config::MouseCursor;
+  let greeter = test_greeter();
+  let original = render_ui(greeter.clone(), 100, 40).await;
+  for (style, symbol) in [
+    (MouseCursor::Cross, "+"),
+    (MouseCursor::Arrow, "↖"),
+    (MouseCursor::default(), "○"),
+    (MouseCursor::Square, "■"),
+    (MouseCursor::Invert, " "),
+  ] {
+    let mut g = greeter.write().await;
+    let config = g.loaded_config.get_or_insert_with(Config::default);
+    config.terminal.mouse_cursor = Some(style);
+    g.mouse.pointer = Some((1, 2, Instant::now()));
+    drop(g);
+    let buf = render_ui(greeter.clone(), 100, 40).await;
+    assert_eq!(buf[(1, 2)].symbol(), symbol);
+    assert_ne!(buf[(1, 2)], original[(1, 2)]);
+    if style != MouseCursor::Invert {
+      assert_eq!(buf[(1, 2)].bg, original[(1, 2)].bg);
+      assert!(
+        !buf[(1, 2)]
+          .modifier
+          .contains(tui::style::Modifier::REVERSED)
+      );
+    }
+  }
+  greeter.write().await.mouse.pointer =
+    Some((1, 2, Instant::now() - Duration::from_secs(5)));
+  let buf = render_ui(greeter.clone(), 100, 40).await;
+  assert_eq!(buf[(1, 2)], original[(1, 2)]);
+  crate::keyboard::handle(
+    greeter.clone(),
+    KeyEvent::new(KeyCode::Null, KeyModifiers::empty()),
+    crate::ipc::Ipc::new(),
+  )
+  .await
+  .unwrap();
+  assert!(greeter.read().await.mouse.pointer.is_none());
 }

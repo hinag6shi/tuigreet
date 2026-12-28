@@ -6,6 +6,7 @@ arch=('x86_64')
 url="https://github.com/hinag6shi/tuigreet"
 license=('GPL-3.0-only')
 depends=('glibc>=2.39' 'libgcc_s.so' 'greetd')
+optdepends=("gpm: mouse controls on Linux virtual consoles")
 provides=("greetd-tuigreet=$pkgver" 'greetd-greeter')
 conflicts=('greetd-tuigreet' 'tuigreet')
 options=('!strip' '!debug')

@@ -339,6 +339,12 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   }
 
   // Terminal: replace individual fields only if source specifies them
+  if src.terminal.mouse_cursor.is_some() {
+    dest.terminal.mouse_cursor = src.terminal.mouse_cursor;
+  }
+  if src.terminal.mouse_hide_ms.is_some() {
+    dest.terminal.mouse_hide_ms = src.terminal.mouse_hide_ms;
+  }
   if src.terminal.cols.is_some() {
     dest.terminal.cols = src.terminal.cols;
   }

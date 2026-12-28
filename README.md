@@ -49,6 +49,32 @@ also be customized with the `--time-format` flag. It is also possible to include
 a custom, one-line greeting message _instead of_ `/etc/issue` using the
 `--greeting` flag.
 
+### Mouse controls
+
+In terminals with mouse reporting, click a status bar action to open its menu
+or click the empty user selector when the user menu is enabled. Scroll to move
+the selection, left-click a row to choose it, and right-click to go back.
+Power actions require Enter after selection. These controls work with any
+background, including no background. Eyes and Dragon also follow the pointer.
+
+On a Linux virtual console, the optional GPM daemon supplies mouse events.
+The greeter subscribes to its own VT via `/dev/gpmctl`. Without GPM or if the
+connection is denied, keyboard controls remain available. No membership in
+the input group is needed.
+
+```toml
+[terminal]
+mouse_cursor = "circle" # circle (○), square (■), arrow (↖), cross (+), invert, off
+mouse_hide_ms = 2500    # 0 keeps the pointer visible until a key is pressed
+```
+
+The default ring preserves the cell background. If your console font lacks a
+glyph, use `cross` for an ASCII pointer. Use `off` to disable GPM at startup.
+The cursor appears on the first mouse event and hides on keyboard input.
+To preview the software cursor in a terminal emulator, set an explicit style
+in a config file and run `tuigreet --mock --config ./preview.toml --background eyes`.
+The emulator may also display its own pointer.
+
 ### Prompt Customization
 
 The initial prompt container will be 80 columns wide. You might want to change
@@ -102,13 +128,11 @@ The following animations are available out of the box:
   in `[background]` to enable it at login.
 - `eyes` - Small procedurally shaded eyes appear at random unoccupied
   positions around the login form. Each opens, stays open for an independent
-  random 3000–7000 ms, closes, and is replaced at a different location when
+  random 8–16 seconds, closes, and is replaced at a different location when
   space permits. All eyes track terminal mouse motion; pupils dilate smoothly
   in proportion to cursor proximity.
   Preview with `tuigreet --mock --background eyes` or set `kind = "eyes"` in
-  `[background]`. Mouse interaction requires a terminal that reports mouse
-  motion; on a bare Linux virtual console the eyes instead look around on their
-  own. No image files or additional dependencies are required.
+  `[background]`. Without mouse events the eyes look around on their own. No image files or additional dependencies are required.
 - `dragon` - A red-and-gold East Asian dragon with a narrow
   profile, swept mane, tapered scales, clawed legs and a feathery tail.
   Printable ASCII glyphs preserve the terminal background. It swims in from
@@ -119,7 +143,7 @@ The following animations are available out of the box:
   oscillating segments. Linear and angular acceleration are bounded. The login
   form stays masked and the artwork respects physical character-cell proportions. Preview
   with `tuigreet --mock --background dragon` or set `kind = "dragon"` in
-  `[background]`. Without terminal mouse reporting (e.g. bare Linux VT), it
+  `[background]`. Without mouse events, it
   swims to random waypoints and occasionally leaves and re-enters from a new
   edge. No external files or audio required.
 - `gif` (alias `video`) - Convert an animated GIF to colored ASCII. Set the

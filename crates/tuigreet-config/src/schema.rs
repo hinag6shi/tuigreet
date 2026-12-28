@@ -87,6 +87,8 @@ pub struct OutputConfig {
 /// output-derived sizing. Providing only one of the two fields is an error.
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 pub struct TerminalConfig {
+  pub mouse_cursor: Option<MouseCursor>,
+  pub mouse_hide_ms: Option<u64>,
   /// Number of character columns.
   pub cols: Option<u16>,
   /// Number of character rows.
@@ -754,4 +756,17 @@ const fn default_kb_power() -> u8 {
 
 const fn default_kb_background() -> u8 {
   4
+}
+
+/// Software pointer on a Linux virtual console.
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MouseCursor {
+  #[default]
+  Circle,
+  Square,
+  Invert,
+  Cross,
+  Arrow,
+  Off,
 }

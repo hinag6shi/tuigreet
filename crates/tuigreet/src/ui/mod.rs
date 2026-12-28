@@ -21,6 +21,7 @@ use std::{
 };
 
 use chrono::prelude::*;
+use crossterm::event::{KeyCode, MouseButton, MouseEvent, MouseEventKind};
 use sessions::SessionSource;
 use tokio::sync::RwLock;
 use tui::{
@@ -31,7 +32,7 @@ use tui::{
   text::{Line, Span},
   widgets::Paragraph,
 };
-use tuigreet_config::{BatteryPosition, WidgetPosition};
+use tuigreet_config::{BatteryPosition, MouseCursor, WidgetPosition};
 use tuigreet_types::Mode;
 use util::buttonize;
 
@@ -48,6 +49,133 @@ const STATUSBAR_LEFT_INDEX: usize = 1;
 const STATUSBAR_RIGHT_INDEX: usize = 3;
 
 pub type Frame<'a> = CrosstermFrame<'a>;
+
+#[derive(Default)]
+pub struct MouseTargets {
+  pub console: bool,
+  pub pointer: Option<(u16, u16, std::time::Instant)>,
+  mode:        Mode,
+  buttons:     Vec<(Rect, KeyCode)>,
+  rows:        Rect,
+}
+
+impl MouseTargets {
+  pub fn preview(&self, g: &Greeter) -> bool {
+    g.mock
+      && matches!(g.loaded_config.as_ref().and_then(|cfg| cfg.terminal.mouse_cursor), Some(style) if style != MouseCursor::Off)
+  }
+
+  fn paint(&self, g: &Greeter, f: &mut Frame) {
+    let Some((x, y, last)) = self.pointer else {
+      return;
+    };
+    let config = g.loaded_config.as_ref().map(|cfg| &cfg.terminal);
+    let timeout = config.and_then(|t| t.mouse_hide_ms).unwrap_or(2500);
+    if timeout != 0 && last.elapsed().as_millis() >= u128::from(timeout) {
+      return;
+    }
+    let Some(cell) = f.buffer_mut().cell_mut((x, y)) else {
+      return;
+    };
+    use tui::style::Color;
+    let symbol = match config.and_then(|t| t.mouse_cursor).unwrap_or_default() {
+      MouseCursor::Off => return,
+      MouseCursor::Invert => {
+        cell.modifier.toggle(Modifier::REVERSED);
+        return;
+      },
+      MouseCursor::Circle => "○",
+      MouseCursor::Square => "■",
+      MouseCursor::Arrow => "↖",
+      MouseCursor::Cross => "+",
+    };
+    // Preserve the visible background, including reversed menu rows.
+    let reversed = cell.modifier.contains(Modifier::REVERSED);
+    let background = if reversed { cell.fg } else { cell.bg };
+    let dark_pointer = matches!(
+      background,
+      Color::White
+        | Color::Gray
+        | Color::Cyan
+        | Color::LightCyan
+        | Color::Yellow
+        | Color::LightYellow
+    ) || (reversed && background == Color::Reset);
+    let color = if dark_pointer {
+      Color::Black
+    } else {
+      Color::LightCyan
+    };
+    cell.modifier = if reversed {
+      Modifier::REVERSED
+    } else {
+      Modifier::empty()
+    };
+    cell.set_symbol(symbol);
+    if reversed {
+      cell.set_bg(color);
+    } else {
+      cell.set_fg(color);
+    }
+  }
+}
+
+pub fn mouse_key(g: &mut Greeter, event: MouseEvent) -> Option<KeyCode> {
+  if g.mouse.console || g.mouse.preview(g) {
+    g.mouse.pointer =
+      Some((event.column, event.row, std::time::Instant::now()));
+  }
+  let pos = (event.column, event.row).into();
+  if let Some(anim) = g.animation.as_mut().filter(|a| a.wants_mouse()) {
+    anim.mouse_move(event.column, event.row);
+  }
+  if g.working || g.mode != g.mouse.mode {
+    return None;
+  }
+  let menu = matches!(
+    g.mode,
+    Mode::Sessions | Mode::Users | Mode::Power | Mode::Background
+  );
+  match event.kind {
+    MouseEventKind::Down(MouseButton::Right)
+      if menu || g.mode == Mode::Command =>
+    {
+      Some(KeyCode::Esc)
+    },
+    MouseEventKind::ScrollUp if menu => Some(KeyCode::Up),
+    MouseEventKind::ScrollDown if menu => Some(KeyCode::Down),
+    MouseEventKind::Down(MouseButton::Left) => {
+      if g.mouse.rows.contains(pos) {
+        let index = usize::from(event.row - g.mouse.rows.y);
+        match g.mode {
+          Mode::Sessions if index < g.sessions.options.len() => {
+            g.sessions.selected = index
+          },
+          Mode::Users if index < g.users.options.len() => {
+            g.users.selected = index
+          },
+          Mode::Background if index < g.backgrounds.options.len() => {
+            g.backgrounds.selected = index
+          },
+          Mode::Power if index < g.powers.options.len() => {
+            g.powers.selected = index;
+            // Keep power actions keyboard-confirmed.
+            return Some(KeyCode::Null);
+          },
+          Mode::Username if g.user_menu && g.username.value.is_empty() => {},
+          _ => return None,
+        }
+        return Some(KeyCode::Enter);
+      }
+      g.mouse
+        .buttons
+        .iter()
+        .find(|(rect, _)| rect.contains(pos))
+        .map(|(_, key)| *key)
+    },
+    _ => None,
+  }
+}
 
 enum Button {
   Command,
@@ -73,6 +201,7 @@ fn get_widget_position(greeter: &Greeter, widget_name: &str) -> WidgetPosition {
 pub async fn draw<B>(
   greeter: Arc<RwLock<Greeter>>,
   terminal: &mut Terminal<B>,
+  advance_animation: bool,
 ) -> Result<(), Box<dyn Error>>
 where
   B: tui::backend::Backend,
@@ -82,6 +211,10 @@ where
   let hide_cursor = should_hide_cursor(&greeter);
 
   terminal.draw(|f| {
+    greeter.mouse.mode = greeter.mode;
+    let mut buttons = std::mem::take(&mut greeter.mouse.buttons);
+    buttons.clear();
+    greeter.mouse.rows = Rect::default();
     let area = f.area();
     let size = area;
     let time_position = get_widget_position(&greeter, "time");
@@ -166,7 +299,9 @@ where
         anim.set_cell_aspect(aspect);
         anim.resize(area);
         anim.set_layout(main_area, protected);
-        anim.step();
+        if advance_animation {
+          anim.step();
+        }
         anim.render(area, f.buffer_mut());
       }
     }
@@ -303,59 +438,49 @@ where
 
       let mut status_spans: Vec<Span> = vec![];
 
+      let bar = status_chunks[STATUSBAR_LEFT_INDEX];
+      let mut x = bar.x;
+      let mut add_button = |key: KeyCode, button, text: String| {
+        let label = status_label(theme, match key {
+          KeyCode::F(n) => format!("F{n}"),
+          _ => "ESC".to_owned(),
+        });
+        let value = status_value(&greeter, theme, button, text);
+        let width = (label.width() + value.width()) as u16;
+        buttons.push((Rect::new(x, bar.y, width, 1).intersection(bar), key));
+        x = x.saturating_add(width).saturating_add(1);
+        status_spans.extend([label, value, Span::from(" ")]);
+      };
       if greeter.status_show_reset {
-        status_spans.push(status_label(theme, "ESC"));
-        status_spans.push(status_value(
-          &greeter,
-          theme,
-          Button::Other,
-          fl!("action_reset"),
-        ));
-        status_spans.push(Span::from(" "));
+        add_button(KeyCode::Esc, Button::Other, fl!("action_reset"));
       }
       if greeter.status_show_command {
-        status_spans
-          .push(status_label(theme, format!("F{}", greeter.kb_command)));
-        status_spans.push(status_value(
-          &greeter,
-          theme,
+        add_button(
+          KeyCode::F(greeter.kb_command),
           Button::Command,
           fl!("action_command"),
-        ));
-        status_spans.push(Span::from(" "));
+        );
       }
       if greeter.status_show_session {
-        status_spans
-          .push(status_label(theme, format!("F{}", greeter.kb_sessions)));
-        status_spans.push(status_value(
-          &greeter,
-          theme,
+        add_button(
+          KeyCode::F(greeter.kb_sessions),
           Button::Session,
           fl!("action_session"),
-        ));
-        status_spans.push(Span::from(" "));
+        );
       }
       if greeter.status_show_power {
-        status_spans
-          .push(status_label(theme, format!("F{}", greeter.kb_power)));
-        status_spans.push(status_value(
-          &greeter,
-          theme,
+        add_button(
+          KeyCode::F(greeter.kb_power),
           Button::Power,
           fl!("action_power"),
-        ));
-        status_spans.push(Span::from(" "));
+        );
       }
       if greeter.status_show_background {
-        status_spans
-          .push(status_label(theme, format!("F{}", greeter.kb_background)));
-        status_spans.push(status_value(
-          &greeter,
-          theme,
+        add_button(
+          KeyCode::F(greeter.kb_background),
           Button::Background,
           fl!("action_background"),
-        ));
-        status_spans.push(Span::from(" "));
+        );
       }
       if greeter.status_show_session_status {
         status_spans.push(status_label(theme, session_source_label));
@@ -379,29 +504,50 @@ where
         f.render_widget(status_right, status_chunks[STATUSBAR_RIGHT_INDEX]);
       }
     }
+    greeter.mouse.buttons = buttons;
 
     // Get the main content area and create a sub-frame for content drawing
+    let mut rows = Rect::default();
     let cursor = match greeter.mode {
       Mode::Command => {
         self::command::draw_with_area(&mut greeter, f, main_area).ok()
       },
       Mode::Sessions => {
-        greeter.sessions.draw_with_area(&greeter, f, main_area).ok()
+        greeter
+          .sessions
+          .draw_with_area(&greeter, f, main_area, &mut rows)
+          .ok()
       },
-      Mode::Power => greeter.powers.draw_with_area(&greeter, f, main_area).ok(),
+      Mode::Power => {
+        greeter
+          .powers
+          .draw_with_area(&greeter, f, main_area, &mut rows)
+          .ok()
+      },
       Mode::Background => {
         greeter
           .backgrounds
-          .draw_with_area(&greeter, f, main_area)
+          .draw_with_area(&greeter, f, main_area, &mut rows)
           .ok()
       },
-      Mode::Users => greeter.users.draw_with_area(&greeter, f, main_area).ok(),
+      Mode::Users => {
+        greeter
+          .users
+          .draw_with_area(&greeter, f, main_area, &mut rows)
+          .ok()
+      },
       Mode::Processing => {
         self::processing::draw_with_area(&mut greeter, f, main_area).ok()
       },
-      _ => self::prompt::draw_with_area(&mut greeter, f, main_area).ok(),
+      _ => {
+        self::prompt::draw_with_area(&mut greeter, f, main_area, &mut rows).ok()
+      },
     };
 
+    if !rows.is_empty() {
+      greeter.mouse.rows = rows;
+    }
+    greeter.mouse.paint(&greeter, f);
     if !hide_cursor && let Some(cursor) = cursor {
       f.set_cursor_position((cursor.0 - 1, cursor.1 - 1));
     }
