@@ -156,6 +156,8 @@ int main(int argc, char **argv) {
             break;
         if (fds[1].revents & POLLIN) {
             unsigned char *buf = (unsigned char *)&event;
+            if (used >= sizeof(event))
+                break;
             ssize_t n = read(fd, buf + used, sizeof(event) - used);
             if (n <= 0)
                 break;
