@@ -339,6 +339,12 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   }
 
   // Terminal: replace individual fields only if source specifies them
+  if src.terminal.mouse_speed.is_some() {
+    dest.terminal.mouse_speed = src.terminal.mouse_speed;
+  }
+  if src.terminal.mouse_art.is_some() {
+    dest.terminal.mouse_art = src.terminal.mouse_art;
+  }
   if src.terminal.mouse_cursor.is_some() {
     dest.terminal.mouse_cursor = src.terminal.mouse_cursor;
   }

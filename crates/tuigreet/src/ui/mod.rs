@@ -52,11 +52,12 @@ pub type Frame<'a> = CrosstermFrame<'a>;
 
 #[derive(Default)]
 pub struct MouseTargets {
-  pub console: bool,
-  pub pointer: Option<(u16, u16, std::time::Instant)>,
-  mode:        Mode,
-  buttons:     Vec<(Rect, KeyCode)>,
-  rows:        Rect,
+  pub console:    bool,
+  bottom_padding: Rect,
+  pub pointer:    Option<(u16, u16, std::time::Instant)>,
+  mode:           Mode,
+  buttons:        Vec<(Rect, KeyCode)>,
+  rows:           Rect,
 }
 
 impl MouseTargets {
@@ -74,21 +75,65 @@ impl MouseTargets {
     if timeout != 0 && last.elapsed().as_millis() >= u128::from(timeout) {
       return;
     }
-    let Some(cell) = f.buffer_mut().cell_mut((x, y)) else {
-      return;
-    };
-    use tui::style::Color;
-    let symbol = match config.and_then(|t| t.mouse_cursor).unwrap_or_default() {
+    let style = config.and_then(|t| t.mouse_cursor).unwrap_or_default();
+    let buf = f.buffer_mut();
+    let symbol = match style {
+      MouseCursor::Diamond | MouseCursor::Custom => {
+        let custom = config.and_then(|t| t.mouse_art.as_deref());
+        if style == MouseCursor::Custom
+          && let Some(rows) = custom
+        {
+          Self::paint_art(buf, x, y, rows);
+        } else {
+          Self::paint_art(buf, x, y, &[r" /-\ ", "< * >", r" \-/ "]);
+        }
+        return;
+      },
       MouseCursor::Off => return,
       MouseCursor::Invert => {
-        cell.modifier.toggle(Modifier::REVERSED);
+        if let Some(cell) = buf.cell_mut((x, y)) {
+          cell.modifier.toggle(Modifier::REVERSED);
+        }
         return;
       },
       MouseCursor::Circle => "○",
       MouseCursor::Square => "■",
-      MouseCursor::Arrow => "↖",
       MouseCursor::Cross => "+",
+      MouseCursor::Arrow => "↖",
     };
+    if let Some(cell) = buf.cell_mut((x, y)) {
+      Self::mark(cell, symbol, false);
+    }
+  }
+
+  fn paint_art(
+    buf: &mut tui::buffer::Buffer,
+    x: u16,
+    y: u16,
+    rows: &[impl AsRef<str>],
+  ) {
+    for (j, row) in rows.iter().enumerate() {
+      let row = row.as_ref();
+      let dy = j as i32 - rows.len() as i32 / 2;
+      let center = row.chars().count().saturating_sub(1) / 2;
+      for (column, (i, c)) in row.char_indices().enumerate() {
+        if c == ' ' {
+          continue;
+        }
+        let dx = column as i32 - center as i32;
+        if let (Ok(col), Ok(line)) = (
+          u16::try_from(i32::from(x) + dx),
+          u16::try_from(i32::from(y) + dy),
+        ) && let Some(cell) = buf.cell_mut((col, line))
+        {
+          Self::mark(cell, &row[i..i + c.len_utf8()], dx == 0 && dy == 0);
+        }
+      }
+    }
+  }
+
+  fn mark(cell: &mut tui::buffer::Cell, symbol: &str, center: bool) {
+    use tui::style::Color;
     // Preserve the visible background, including reversed menu rows.
     let reversed = cell.modifier.contains(Modifier::REVERSED);
     let background = if reversed { cell.fg } else { cell.bg };
@@ -103,6 +148,8 @@ impl MouseTargets {
     ) || (reversed && background == Color::Reset);
     let color = if dark_pointer {
       Color::Black
+    } else if center {
+      Color::LightYellow
     } else {
       Color::LightCyan
     };
@@ -120,7 +167,22 @@ impl MouseTargets {
   }
 }
 
-pub fn mouse_key(g: &mut Greeter, event: MouseEvent) -> Option<KeyCode> {
+pub fn mouse_key(g: &mut Greeter, mut event: MouseEvent) -> Option<KeyCode> {
+  // Snap only empty padding below a button. Painting, gaze and clicks
+  // must all use the same coordinates.
+  if g.mouse.console
+    && g
+      .mouse
+      .bottom_padding
+      .contains((event.column, event.row).into())
+    && let Some((button, _)) = g.mouse.buttons.iter().find(|(rect, _)| {
+      !rect.is_empty()
+        && rect.bottom() == g.mouse.bottom_padding.y
+        && (rect.left()..rect.right()).contains(&event.column)
+    })
+  {
+    event.row = button.y;
+  }
   if g.mouse.console || g.mouse.preview(g) {
     g.mouse.pointer =
       Some((event.column, event.row, std::time::Instant::now()));
@@ -167,11 +229,18 @@ pub fn mouse_key(g: &mut Greeter, event: MouseEvent) -> Option<KeyCode> {
         }
         return Some(KeyCode::Enter);
       }
-      g.mouse
+      let key = g
+        .mouse
         .buttons
         .iter()
         .find(|(rect, _)| rect.contains(pos))
-        .map(|(_, key)| *key)
+        .map(|(_, key)| *key);
+      if key.is_none()
+        && let Some(animation) = g.animation.as_mut()
+      {
+        animation.mouse_click(event.column, event.row);
+      }
+      key
     },
     _ => None,
   }
@@ -273,6 +342,7 @@ where
 
     let chunks = Layout::default().constraints(constraints).split(size);
     let main_area = chunks[main_slot];
+    greeter.mouse.bottom_padding = chunks[chunks.len() - 1];
 
     if greeter.animation.is_some() {
       let items = match greeter.mode {

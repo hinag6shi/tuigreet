@@ -104,7 +104,12 @@ where
       != Some(tuigreet_config::MouseCursor::Off)
   {
     greeter.mouse.console = true;
-    tokio::spawn(gpm::run(vt, events.sender()));
+    let speed = greeter
+      .loaded_config
+      .as_ref()
+      .and_then(|cfg| cfg.terminal.mouse_speed)
+      .unwrap_or(100);
+    tokio::spawn(gpm::run(vt, events.sender(), speed));
   }
 
   events.start();

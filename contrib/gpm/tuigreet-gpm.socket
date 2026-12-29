@@ -1,0 +1,13 @@
+[Unit]
+Description=Mouse events for the greetd greeter
+
+[Socket]
+ListenStream=/run/tuigreet-gpm.sock
+SocketUser=greeter
+SocketMode=0600
+Accept=yes
+MaxConnections=1
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

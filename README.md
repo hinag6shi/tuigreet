@@ -77,15 +77,49 @@ hidden, check that `systemctl is-active gpm.service` prints `active` and that
 on its own virtual console. The greeter user does not need to join the
 `input` group. Keyboard controls remain available if GPM is unavailable.
 
+#### GPM rejects the greeter connection
+
+If dragging selects console text and Eyes ignores the pointer, check
+`journalctl -b -u gpm.service` for `Failed gpm connect attempt`. GPM can
+reject a greeter that does not own its VT, even when the daemon is active.
+
+For systemd hosts, [the optional relay](contrib/gpm/README.md) subscribes
+on behalf of the active greeter. It requires a build with relay support.
+
 #### Cursor appearance
 
 To customize the pointer, edit the `[terminal]` section of your tuigreet config.
 
 ```toml
 [terminal]
-mouse_cursor = "circle" # circle (○), square (■), arrow (↖), cross (+), invert, off
+mouse_cursor = "diamond" # circle (default), diamond, square, arrow, cross, custom, invert, off
+mouse_speed = 160       # GPM only, 100 by default, range 25–400 percent
 mouse_hide_ms = 2500    # 0 keeps the pointer visible until a key is pressed
 ```
+
+Speed takes effect when the greeter starts. At 160%, ten cells of GPM motion
+move the pointer sixteen cells. Single vertical steps stay at one row even
+at higher speeds. On the console, the pointer snaps to a bottom button
+when it reaches the empty padding directly below it. Terminal emulators
+use their own pointer speed.
+
+The diamond covers five columns and three rows. To draw your own pointer,
+replace the `mouse_cursor` line in `[terminal]` with the following lines.
+
+```toml
+mouse_cursor = "custom"
+mouse_art = [
+  ' ▲ ',
+  '◀*▶',
+  ' ▼ ',
+]
+```
+
+Use equal-length rows with printable ASCII or `▲▼◀▶◄►↑↓←→`.
+Use up to 15 columns and an odd number of rows up to 9. Spaces are transparent.
+The click position is the center character, or the left of the two middle
+characters for even widths. It must be visible. For a compact pointer try
+`mouse_art = ["<>"]` or `mouse_art = ["^(v.v)"]`.
 
 The default ring preserves the cell background. If your console font lacks a
 glyph, use `cross` for an ASCII pointer. Setting `mouse_cursor = "off"` skips
@@ -149,7 +183,7 @@ The following animations are available out of the box:
 - `eyes` - Small procedurally shaded eyes appear at random unoccupied
   positions around the login form. Each opens, stays open for an independent
   random 8–16 seconds, closes, and is replaced at a different location when
-  space permits. All eyes track terminal mouse motion; pupils dilate smoothly
+  space permits. Left-click a visible eye to close it early. All eyes track terminal mouse motion; pupils dilate smoothly
   in proportion to cursor proximity.
   Preview with `tuigreet --mock --background eyes` or set `kind = "eyes"` in
   `[background]`. Without mouse events the eyes look around on their own. No image files or additional dependencies are required.

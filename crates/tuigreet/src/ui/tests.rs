@@ -975,6 +975,10 @@ async fn mouse_uses_rendered_buttons_and_menu_rows() {
     g.mode = Mode::Username;
     g.status_show_background = true;
     g.kb_background = 9;
+    g.loaded_config
+      .get_or_insert_with(Config::default)
+      .layout
+      .window_padding = Some(1);
     g.backgrounds.options = ui::background::options("None");
   }
   let buffer = render_ui(greeter.clone(), 150, 40).await;
@@ -994,6 +998,26 @@ async fn mouse_uses_rendered_buttons_and_menu_rows() {
     row:       y,
     modifiers: KeyModifiers::empty(),
   };
+  {
+    let mut g = greeter.write().await;
+    g.mouse.console = true;
+    assert_eq!(y, 38);
+    let edge = MouseEvent {
+      row: y + 1,
+      ..click
+    };
+    assert_eq!(ui::mouse_key(&mut g, edge), Some(KeyCode::F(9)));
+    assert_eq!(g.mouse.pointer.map(|(x, y, _)| (x, y)), Some((x, y)));
+    assert_eq!(
+      ui::mouse_key(&mut g, MouseEvent {
+        column: 149,
+        ..edge
+      }),
+      None
+    );
+    g.mouse.console = false;
+    assert_eq!(ui::mouse_key(&mut g, edge), None);
+  }
   let ipc = crate::ipc::Ipc::new();
   crate::keyboard::handle_mouse(greeter.clone(), click, ipc.clone())
     .await
@@ -1093,4 +1117,67 @@ async fn console_cursor_styles_timeout_and_keyboard() {
   .await
   .unwrap();
   assert!(greeter.read().await.mouse.pointer.is_none());
+}
+
+#[tokio::test]
+async fn pointer_art_clips_at_edges_and_preserves_spaces() {
+  use tuigreet_config::MouseCursor;
+  let greeter = test_greeter();
+  let original = render_ui(greeter.clone(), 100, 40).await;
+  {
+    let mut g = greeter.write().await;
+    g.loaded_config
+      .get_or_insert_with(Config::default)
+      .terminal
+      .mouse_cursor = Some(MouseCursor::Diamond);
+    g.mouse.pointer = Some((0, 0, std::time::Instant::now()));
+  }
+  let buf = render_ui(greeter.clone(), 100, 40).await;
+  assert_eq!(buf[(0, 0)].symbol(), "*");
+  assert_eq!(buf[(0, 0)].fg, Color::LightYellow);
+  assert_eq!(buf[(1, 0)], original[(1, 0)]);
+  assert_eq!(buf[(2, 0)].symbol(), ">");
+  {
+    let mut g = greeter.write().await;
+    let t = &mut g.loaded_config.as_mut().unwrap().terminal;
+    t.mouse_cursor = Some(MouseCursor::Custom);
+    for invalid in ["", "   ", "X\nY", "界"] {
+      t.mouse_art = Some(vec![invalid.into()]);
+      assert!(!t.is_valid());
+    }
+    for art in ["<>", "^(v.v)"] {
+      t.mouse_art = Some(vec![art.into()]);
+      assert!(t.is_valid());
+    }
+    t.mouse_art = Some(vec!["(+)".into()]);
+    assert!(t.is_valid());
+    g.mouse.pointer = Some((99, 39, std::time::Instant::now()));
+  }
+  let buf = render_ui(greeter.clone(), 100, 40).await;
+  assert_eq!(buf[(99, 39)].symbol(), "+");
+  assert_eq!(buf[(98, 39)].symbol(), "(");
+}
+
+#[tokio::test]
+async fn unicode_arrows_center_on_the_click() {
+  let greeter = test_greeter();
+  {
+    let mut g = greeter.write().await;
+    let t = &mut g.loaded_config.get_or_insert_with(Config::default).terminal;
+    t.mouse_cursor = Some(tuigreet_config::MouseCursor::Custom);
+    t.mouse_art = Some(vec![" ▲ ".into(), "◀*▶".into(), " ▼ ".into()]);
+    assert!(t.is_valid());
+    g.mouse.pointer = Some((5, 5, std::time::Instant::now()));
+  }
+  let buf = render_ui(greeter, 100, 40).await;
+  for (x, y, glyph) in [
+    (5, 4, "▲"),
+    (4, 5, "◀"),
+    (5, 5, "*"),
+    (6, 5, "▶"),
+    (5, 6, "▼"),
+  ] {
+    assert_eq!(buf[(x, y)].symbol(), glyph);
+  }
+  assert_eq!(buf[(5, 5)].fg, Color::LightYellow);
 }

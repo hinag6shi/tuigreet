@@ -31,6 +31,7 @@ struct Eye {
   born_ms: u64,
   life_ms: u64,
   seed:    f32,
+  clicked: Option<(u64, f32)>,
 }
 
 impl Eye {
@@ -49,6 +50,7 @@ impl Eye {
       born_ms,
       life_ms,
       seed,
+      clicked: None,
     }
   }
 
@@ -74,22 +76,26 @@ impl Eye {
     );
     let distance = dx.hypot(dy);
     let scale = distance.max(0.7);
-    let target = (0.38 * dx / scale, 0.10 * dy / scale);
+    let target = (0.43 * dx / scale, 0.16 * dy / scale);
     // Continuous falloff: every eye converges on a larger pupil as the
     // mouse approaches it, rather than snapping at a hover boundary.
     let near = if mouse.is_some() {
-      (1.0 - distance / 2.4).clamp(0.0, 1.0)
+      (1.0 - distance / 3.2).clamp(0.0, 1.0)
     } else {
       0.0
     };
-    let pupil = 0.27 + 0.43 * near * near;
+    let pupil = 0.27 + 0.49 * near * near;
     self.gaze.0 += (target.0 - self.gaze.0) * ease;
     self.gaze.1 += (target.1 - self.gaze.1) * ease;
     self.pupil += (pupil - self.pupil) * ease;
   }
 
   fn expired(&self, now: u64) -> bool {
-    now.saturating_sub(self.born_ms) >= OPENING_MS + self.life_ms + CLOSING_MS
+    self
+      .clicked
+      .is_some_and(|(start, _)| now.saturating_sub(start) >= CLOSING_MS)
+      || now.saturating_sub(self.born_ms)
+        >= OPENING_MS + self.life_ms + CLOSING_MS
   }
 
   fn openness(&self, now: u64) -> f32 {
@@ -98,7 +104,12 @@ impl Eye {
     let open = (age as f32 / OPENING_MS as f32).min(1.0);
     let close = (end.saturating_sub(age) as f32 / CLOSING_MS as f32).min(1.0);
     let amount = open.min(close);
-    amount * amount * (3.0 - 2.0 * amount)
+    let natural = amount * amount * (3.0 - 2.0 * amount);
+    if let Some((start, initial)) = self.clicked {
+      let t = (now.saturating_sub(start) as f32 / CLOSING_MS as f32).min(1.0);
+      return natural.min(initial * (1.0 - t * t * (3.0 - 2.0 * t)));
+    }
+    natural
   }
 
   fn render(&self, buffer: &mut Buffer, now: u64) {
@@ -412,11 +423,30 @@ impl Animation for Eyes {
     self.mouse = Some((column, row));
   }
 
+  fn mouse_click(&mut self, column: u16, row: u16) {
+    for eye in &mut self.eyes {
+      if eye.clicked.is_some() || !eye.bounds.contains((column, row).into()) {
+        continue;
+      }
+      // Match the visible eyelids, including a partially open eye.
+      let open = eye.openness(self.now_ms);
+      let (x, y) = eye.coordinates(column as f32, row as f32);
+      if open > 0.0
+        && eye
+          .shade(x, y, open, eye.aspect / eye.bounds.width as f32)
+          .is_some()
+      {
+        eye.clicked = Some((self.now_ms, open));
+        break;
+      }
+    }
+  }
+
   fn step(&mut self) {
     let now = Instant::now();
     let dt = now.duration_since(self.last).as_secs_f32().min(0.2);
     self.last = now;
-    let ease = 1.0 - (-dt * 13.0).exp();
+    let ease = 1.0 - (-dt * 17.0).exp();
     self.tick(now.duration_since(self.start).as_millis() as u64, ease);
   }
 
@@ -435,6 +465,23 @@ mod tests {
     let mut eyes = Eyes::with_rng(StdRng::seed_from_u64(42));
     eyes.set_layout(Rect::new(0, 1, 120, 38), Rect::new(20, 16, 80, 8));
     eyes
+  }
+
+  #[test]
+  fn click_closes_only_the_visible_eye_without_restarting() {
+    let mut eyes = layout();
+    eyes.tick(500, 1.0);
+    let bounds = eyes.eyes[0].bounds;
+    eyes.mouse_click(bounds.x, bounds.y);
+    assert!(eyes.eyes.iter().all(|eye| eye.clicked.is_none()));
+    let (x, y) = (bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+    eyes.mouse_click(x, y);
+    eyes.tick(500 + CLOSING_MS / 2, 1.0);
+    assert_eq!(eyes.eyes[0].openness(eyes.now_ms), 0.5);
+    assert!(eyes.eyes[1..].iter().all(|eye| eye.clicked.is_none()));
+    eyes.mouse_click(x, y);
+    eyes.tick(500 + CLOSING_MS, 1.0);
+    assert!(eyes.eyes.iter().all(|eye| eye.bounds != bounds));
   }
 
   #[test]

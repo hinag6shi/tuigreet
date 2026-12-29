@@ -30,6 +30,9 @@ pub trait Animation: Send + Sync {
   /// Receive a terminal mouse position in character cells.
   fn mouse_move(&mut self, _column: u16, _row: u16) {}
 
+  /// Left click outside interactive widgets.
+  fn mouse_click(&mut self, _column: u16, _row: u16) {}
+
   /// Advance the animation by one frame.
   fn step(&mut self);
 
