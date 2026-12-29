@@ -1,5 +1,30 @@
 # tuigreet Changelog
 
+## 0.16.0
+
+- Choose a diamond or draw your own cursor with `mouse_art` in `[terminal]`.
+- Tune console pointer speed with `mouse_speed`. Fine vertical movement
+  stays precise and bottom buttons are easier to reach.
+- Click an eye to close it. Eyes also react more strongly to nearby movement.
+- Use the optional GPM relay when the greeter does not own its VT.
+  The relay supports accelerated swipes on internal touchpads when using
+  a scaled pointer, for example `mouse_speed = 160`.
+
+### Arch Linux x86_64
+
+Download the package and `SHA256SUMS.txt` into the same directory, then run
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.16.0-1-x86_64.pkg.tar.zst
+```
+
+Standalone Linux binaries are available for x86_64, aarch64, i686 and armv7 hard float.
+
+The Arch package includes the relay but leaves it disabled. See the
+[GPM setup instructions](https://github.com/hinag6shi/tuigreet/blob/v0.16.0/contrib/gpm/README.md)
+for activation and manual installation on other distributions.
+
 ## 0.15.0
 
 Click status actions and menu rows, scroll through choices, and right-click
