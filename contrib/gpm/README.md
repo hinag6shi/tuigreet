@@ -11,7 +11,15 @@ and class, takes the VT number from logind, and subscribes to GPM with
 console selection and paste suppressed. It forwards events in one direction
 and disconnects on session deactivation or client exit.
 
-On Arch Linux, install GPM, systemd development headers and a C compiler.
+The Arch package from v0.16.0 includes the relay and units. With the default
+`greeter` account, install `gpm` and run
+`sudo systemctl enable --now gpm.service tuigreet-gpm.socket`.
+The packaged helper lives at `/usr/lib/tuigreet/tuigreet-gpm`. A manual unit
+in `/etc/systemd/system` takes precedence over the packaged unit.
+
+## Manual installation
+
+Install GPM, systemd development headers and a C compiler.
 From the repository root, build and install the helper and units.
 
 ```sh

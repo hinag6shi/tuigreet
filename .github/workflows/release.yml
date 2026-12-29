@@ -62,7 +62,14 @@ jobs:
         if: matrix.arch == 'x86_64'
         run: |
           "dist/tuigreet-$VERSION-$ARCH" --version | grep -F "$VERSION"
+          sudo apt-get update
+          sudo apt-get install -y libgpm-dev libsystemd-dev
           mkdir packaging
+          cc -O2 -Wall -Wextra -Werror -fstack-protector-strong -D_FORTIFY_SOURCE=3 \
+            contrib/gpm/tuigreet-gpm.c -lsystemd -o packaging/tuigreet-gpm
+          cc -Wall -Wextra -Werror contrib/gpm/test-touchpad.c -lsystemd -o test-touchpad
+          ./test-touchpad
+          cp contrib/gpm/tuigreet-gpm{.socket,@.service} packaging/
           cp contrib/arch/PKGBUILD dist/* packaging/
           docker run --rm -v "$PWD/packaging:/build" -w /build \
             -e TUIGREET_VERSION="$VERSION" \
@@ -73,6 +80,7 @@ jobs:
               runuser -u builder -- makepkg --nodeps
               pacman -Qip ./*.pkg.tar.zst
               cmp pkg/*/usr/bin/tuigreet tuigreet-*-x86_64
+              cmp pkg/*/usr/lib/tuigreet/tuigreet-gpm tuigreet-gpm
             '
           cp packaging/*.pkg.tar.zst dist/
       - uses: actions/upload-artifact@v4
