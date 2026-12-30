@@ -142,6 +142,7 @@ pub struct Greeter {
   pub status_show_session_status: bool,
   pub status_show_caps_lock: bool,
 
+  pub mouse: crate::ui::MouseTargets,
   // Background animation, drawn before the login UI.
   pub animation: Option<Box<dyn Animation>>,
   // Configured animation FPS, when an animation is active.
@@ -213,6 +214,7 @@ impl Default for Greeter {
       status_show_background: true,
       status_show_session_status: true,
       status_show_caps_lock: true,
+      mouse: Default::default(),
       animation: None,
       animation_fps: None,
       mock: false,
@@ -286,7 +288,9 @@ impl Greeter {
                 // Apply terminal sizing based on [[outputs]] / [terminal]
                 // config.  This must happen before the TUI is started so
                 // that ratatui sees the correct terminal dimensions.
-                if !config.outputs.is_empty() || config.terminal.cols.is_some()
+                let graphical = cfg!(feature = "graphics") && greeter.config().opt_present("graphics");
+                if !graphical
+                  && (!config.outputs.is_empty() || config.terminal.cols.is_some())
                 {
                   tuigreet_system::apply_output_config(
                     &config.outputs,
@@ -615,6 +619,8 @@ impl Greeter {
        (default: {DEFAULT_XSESSION_WRAPPER})"
     );
 
+    #[cfg(feature="graphics")]
+    opts.optflag("", "graphics", "preview the native Wayland interface with --mock");
     opts.optflag("h", "help", "show this usage information");
     opts.optflag("v", "version", "print version information");
     opts.optflagopt(
@@ -940,6 +946,10 @@ impl Greeter {
     }
 
     self.mock = self.config().opt_present("mock");
+    #[cfg(feature="graphics")]
+    if self.config().opt_present("graphics") && !self.mock {
+      return Err("--graphics requires --mock during development".into());
+    }
 
     if self.config().opt_present("debug") {
       self.debug = true;

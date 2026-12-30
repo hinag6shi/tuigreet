@@ -2,6 +2,7 @@
 mod macros;
 
 mod event;
+#[cfg(feature = "graphics")] mod graphics;
 mod greeter;
 mod info;
 mod ipc;
@@ -39,11 +40,19 @@ use self::{event::Events, ipc::Ipc};
 
 #[tokio::main]
 async fn main() {
-  let backend = CrosstermBackend::new(io::stdout());
   let events = Events::new().await;
   let greeter = Greeter::new(events.sender()).await;
   events.set_frame_rate(greeter.frame_rate());
 
+  #[cfg(feature = "graphics")]
+  if greeter.config().opt_present("graphics") {
+    if let Err(error) = graphics::preview(greeter, events).await {
+      eprintln!("Wayland preview failed: {error}");
+      process::exit(1);
+    }
+    return;
+  }
+  let backend = CrosstermBackend::new(io::stdout());
   if let Err(error) = run(backend, greeter, events).await {
     if matches!(
       error.downcast_ref::<AuthStatus>(),
@@ -56,36 +65,7 @@ async fn main() {
   }
 }
 
-async fn run<B>(
-  backend: B,
-  mut greeter: Greeter,
-  mut events: Events,
-) -> Result<(), Box<dyn Error>>
-where
-  B: tui::backend::Backend,
-  B::Error: 'static,
-{
-  tracing::info!("tuigreet started");
-
-  register_panic_handler();
-
-  if greeter.numlock {
-    enable_numlock();
-  }
-
-  #[cfg(not(test))]
-  {
-    enable_raw_mode()?;
-    execute!(io::stdout(), EnterAlternateScreen)?;
-  }
-
-  let mut terminal = Terminal::new(backend)?;
-
-  #[cfg(not(test))]
-  terminal.clear()?;
-
-  events.start();
-
+async fn start_session(mut greeter: Greeter) -> (Arc<RwLock<Greeter>>, Ipc) {
   let ipc = Ipc::new();
 
   if greeter.remember && !greeter.username.value.is_empty() {
@@ -122,6 +102,51 @@ where
 
   let greeter = Arc::new(RwLock::new(greeter));
 
+  tokio::task::spawn({
+    let greeter = greeter.clone();
+    let mut ipc = ipc.clone();
+
+    async move {
+      loop {
+        let _ = ipc.handle(greeter.clone()).await;
+      }
+    }
+  });
+
+  (greeter, ipc)
+}
+
+async fn run<B>(
+  backend: B,
+  greeter: Greeter,
+  mut events: Events,
+) -> Result<(), Box<dyn Error>>
+where
+  B: tui::backend::Backend,
+  B::Error: 'static,
+{
+  tracing::info!("tuigreet started");
+
+  register_panic_handler();
+
+  if greeter.numlock {
+    enable_numlock();
+  }
+
+  #[cfg(not(test))]
+  {
+    enable_raw_mode()?;
+    execute!(io::stdout(), EnterAlternateScreen)?;
+  }
+
+  let mut terminal = Terminal::new(backend)?;
+
+  #[cfg(not(test))]
+  terminal.clear()?;
+
+  events.start();
+
+  let (greeter, ipc) = start_session(greeter).await;
   // Initialize config watcher for hot reloading
   #[cfg(not(test))]
   let _config_watcher = {
@@ -146,17 +171,6 @@ where
     }
   };
 
-  tokio::task::spawn({
-    let greeter = greeter.clone();
-    let mut ipc = ipc.clone();
-
-    async move {
-      loop {
-        let _ = ipc.handle(greeter.clone()).await;
-      }
-    }
-  });
-
   loop {
     if let Some(status) = greeter.read().await.exit {
       tracing::info!("exiting main loop");
@@ -171,7 +185,9 @@ where
     }
 
     match events.next().await {
-      Some(Event::Render) => ui::draw(greeter.clone(), &mut terminal).await?,
+      Some(Event::Render) => {
+        ui::draw(greeter.clone(), &mut terminal, true).await?
+      },
       Some(Event::Key(key)) => {
         keyboard::handle(greeter.clone(), key, ipc.clone()).await?;
       },
@@ -201,7 +217,7 @@ where
 
       Some(Event::Refresh) => {
         // Config was hot reloaded, force a render
-        ui::draw(greeter.clone(), &mut terminal).await?;
+        ui::draw(greeter.clone(), &mut terminal, true).await?;
       },
 
       Some(Event::SetFrameRate(fps)) => events.set_frame_rate(fps),

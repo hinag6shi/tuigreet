@@ -41,8 +41,30 @@ pub async fn handle(
   input: KeyEvent,
   ipc: Ipc,
 ) -> Result<(), Box<dyn Error>> {
-  let mut greeter = greeter.write().await;
+  let guard = greeter.write().await;
+  handle_locked(guard, input, ipc).await
+}
 
+#[cfg(any(feature = "graphics", test))]
+pub async fn handle_mouse(
+  greeter: Arc<RwLock<Greeter>>,
+  event: crossterm::event::MouseEvent,
+  ipc: Ipc,
+) -> Result<bool, Box<dyn Error>> {
+  let mut guard = greeter.write().await;
+  let Some(code) = crate::ui::mouse_key(&mut guard, event) else {
+    // Animated backgrounds already repaint on their frame timer.
+    return Ok(false);
+  };
+  handle_locked(guard, KeyEvent::new(code, KeyModifiers::empty()), ipc).await?;
+  Ok(true)
+}
+
+async fn handle_locked(
+  mut greeter: tokio::sync::RwLockWriteGuard<'_, Greeter>,
+  input: KeyEvent,
+  ipc: Ipc,
+) -> Result<(), Box<dyn Error>> {
   if greeter.working {
     return Ok(());
   }

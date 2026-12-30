@@ -608,6 +608,12 @@ impl Animation for Dragon {
   fn set_layout(&mut self, main: Rect, protected: Rect) {
     self.motion.set_layout(main, protected);
   }
+  fn wants_mouse(&self) -> bool {
+    true
+  }
+  fn mouse_move(&mut self, column: u16, row: u16) {
+    self.motion.mouse_move(column, row);
+  }
   fn step(&mut self) {
     let now = Instant::now();
     let dt = now.duration_since(self.last).as_secs_f32();
@@ -810,12 +816,14 @@ mod tests {
     let area = Rect::new(0, 0, 120, 40);
     let login = Rect::new(28, 16, 64, 8);
     dragon.set_layout(Rect::new(0, 1, 120, 38), login);
+    dragon.mouse_move(99, 4);
     let initial = frame(&dragon, area);
     assert!(initial.content.iter().all(|c| c.symbol() == " "));
     for _ in 0..40 {
       dragon.motion.advance(0.25);
     }
     let a = frame(&dragon, area);
+    dragon.mouse_move(8, 34);
     for _ in 0..8 {
       dragon.motion.advance(0.25);
     }
@@ -829,6 +837,7 @@ mod tests {
         assert_eq!(b[(x, y)].symbol(), " ");
       }
     }
+    assert!(dragon.wants_mouse());
   }
 
   #[test]

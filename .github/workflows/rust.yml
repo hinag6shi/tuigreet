@@ -32,3 +32,5 @@ jobs:
         run: LD_PRELOAD=libnss_wrapper.so cargo test --locked --features nsswrapper nsswrapper_
       - run: scdoc < contrib/man/tuigreet-1.scd > /dev/null
       - run: cargo clippy --locked --workspace --all-targets
+      - run: cargo test --locked --workspace --features graphics
+      - run: cargo clippy --locked --workspace --all-targets --features graphics

@@ -14,6 +14,7 @@ const MAX_SPEED: f32 = 87.4;
 const LINEAR_ACCEL: f32 = 138.0;
 const MAX_TURN_RATE: f32 = 1.85;
 const ANGULAR_ACCEL: f32 = 5.5;
+const STOP_RADIUS: f32 = 24.0;
 
 #[derive(Clone, Copy, Debug)]
 struct Box2 {
@@ -195,10 +196,13 @@ pub(super) struct Motion {
   speed:                    f32,
   angular_speed:            f32,
   filtered_goal:            Option<Point>,
+  previous_goal:            Option<(Point, Point)>,
   pub(super) whisker_phase: f32,
   pub(super) phase:         f32,
   pub(super) activity:      f32,
   accumulator:              f32,
+  mouse:                    Option<(u16, u16)>,
+  mouse_goal:               Option<Point>,
   state:                    Travel,
   idle_target:              Option<Point>,
   idle_age:                 f32,
@@ -225,10 +229,13 @@ impl Motion {
       speed: 0.0,
       angular_speed: 0.0,
       filtered_goal: None,
+      previous_goal: None,
       whisker_phase: 0.0,
       phase: 0.0,
       activity: 0.0,
       accumulator: 0.0,
+      mouse: None,
+      mouse_goal: None,
       state: Travel::Tracking,
       idle_target: None,
       idle_age: 0.0,
@@ -267,6 +274,10 @@ impl Motion {
   }
   pub(super) fn set_layout(&mut self, main: Rect, protected: Rect) {
     let old = self.layout;
+    if old != Some((main, protected)) {
+      self.mouse_goal = None;
+      self.previous_goal = None;
+    }
     self.layout = Some((main, protected));
     if self.world().is_none() {
       return;
@@ -311,6 +322,8 @@ impl Motion {
     let fraction = self.rng.random_range(0.12..0.88);
     let x = world.left + (world.right - world.left) * fraction;
     let y = world.top + (world.bottom - world.top) * fraction;
+    // Enter well inside the screen before pursuing the mouse, otherwise a
+    // cursor near the randomly selected edge could leave only the head visible.
     let x_gate = (world.right - world.left) * 0.60;
     let y_gate = (world.bottom - world.top) * 0.60;
     let x_gate = x_gate.min(100.0 * self.scale);
@@ -374,13 +387,87 @@ impl Motion {
     let gate = self.safe_point(gate, world, self.head_block(block));
     self.state = Travel::Entering(gate);
     self.filtered_goal = Some(gate);
+    self.previous_goal = None;
     self.activity = 0.0;
     self.phase = 0.0;
     self.idle_target = None;
+    self.mouse_goal = None;
     self.idle_age = 0.0;
     self.pause = 0.0;
     self.accumulator = 0.0;
   }
+  pub(super) fn mouse_move(&mut self, x: u16, y: u16) {
+    if self.mouse != Some((x, y)) {
+      self.mouse_goal = None;
+    }
+    self.mouse = Some((x, y));
+    self.idle_age = 0.0;
+    self.pause = 0.0;
+    if matches!(self.state, Travel::Leaving(_)) {
+      self.state = Travel::Tracking;
+    }
+  }
+  // Choose a reachable point on a ring around the cursor, rather than
+  // projecting the head's center *onto* the cursor when it is near the form.
+  // Prefer a fully visible head and a short path, then cache the chosen point
+  // until the cursor actually moves. This prevents oscillating around it.
+  fn cursor_goal(
+    &self,
+    raw: Point,
+    world: Box2,
+    obstacle: Option<Box2>,
+  ) -> Point {
+    let inset = world.expand(-9.0 * self.scale);
+    let visible = if inset.left < inset.right && inset.top < inset.bottom {
+      inset
+    } else {
+      world
+    };
+    let bearing = self.head.sub(raw);
+    let angle = if bearing.norm() > 0.01 {
+      bearing.y.atan2(bearing.x)
+    } else {
+      self.heading.y.atan2(self.heading.x) + std::f32::consts::PI
+    };
+    // Prefer the requested stop distance before enlarging the ring. At each
+    // radius choose full visibility when possible, then allow an edge crop.
+    for multiplier in [1.0, 1.16, 1.38, 1.7, 2.0] {
+      for bounds in [visible, world] {
+        let radius = STOP_RADIUS * self.scale * multiplier;
+        let mut best = None;
+        for i in 0..24 {
+          let a = angle + i as f32 * std::f32::consts::TAU / 24.0;
+          let candidate = raw.add(Point::new(a.cos(), a.sin()).mul(radius));
+          if !bounds.contains(candidate)
+            || obstacle.is_some_and(|b| b.contains(candidate))
+          {
+            continue;
+          }
+          // A moving pointer should not randomly choose the opposite side of
+          // the ring. Favor the previous bearing for nearby mouse events.
+          let continuity = self
+            .previous_goal
+            .filter(|(old_raw, _)| raw.sub(*old_raw).norm() < 25.0 * self.scale)
+            .map_or(0.0, |(old_raw, old_goal)| {
+              candidate.sub(old_goal.add(raw.sub(old_raw))).norm() * 1.15
+            });
+          let cost = candidate.sub(self.head).norm() + continuity;
+          if best.is_none_or(|(previous, _)| cost < previous) {
+            best = Some((cost, candidate));
+          }
+        }
+        if let Some((_, candidate)) = best {
+          return candidate;
+        }
+      }
+    }
+    let projected = Point::new(
+      raw.x.clamp(visible.left, visible.right),
+      raw.y.clamp(visible.top, visible.bottom),
+    );
+    self.safe_point(projected, world, obstacle)
+  }
+
   fn idle_point(&mut self, world: Box2, block: Option<Box2>) -> Point {
     for _ in 0..32 {
       let p = Point::new(
@@ -416,22 +503,33 @@ impl Motion {
       Travel::Entering(gate) => (gate, 3.0 * self.scale),
       Travel::Leaving(goal) => (goal, 0.8 * self.scale),
       Travel::Tracking => {
-        self.idle_age += DT;
-        if self.idle_age > 25.0 {
-          let (goal, ..) = self
-            .edge_points(world, (SEGMENTS as f32 * REST + 40.0) * self.scale);
-          self.state = Travel::Leaving(goal);
-          (goal, 0.8 * self.scale)
+        if let Some((x, y)) = self.mouse {
+          let raw =
+            Point::new(f32::from(x) + 0.5, (f32::from(y) + 0.5) * self.aspect);
+          let goal = self
+            .mouse_goal
+            .unwrap_or_else(|| self.cursor_goal(raw, world, obstacle));
+          self.mouse_goal = Some(goal);
+          self.previous_goal = Some((raw, goal));
+          (goal, 0.5 * self.scale)
         } else {
-          let target = match self.idle_target {
-            Some(target) => target,
-            None => {
-              let p = self.idle_point(world, obstacle);
-              self.idle_target = Some(p);
-              p
-            },
-          };
-          (target, 3.0 * self.scale)
+          self.idle_age += DT;
+          if self.idle_age > 25.0 {
+            let (goal, ..) = self
+              .edge_points(world, (SEGMENTS as f32 * REST + 40.0) * self.scale);
+            self.state = Travel::Leaving(goal);
+            (goal, 0.8 * self.scale)
+          } else {
+            let target = match self.idle_target {
+              Some(target) => target,
+              None => {
+                let p = self.idle_point(world, obstacle);
+                self.idle_target = Some(p);
+                p
+              },
+            };
+            (target, 3.0 * self.scale)
+          }
         }
       },
     };
@@ -450,11 +548,21 @@ impl Motion {
     let weave = (remaining / (65.0 * self.scale)).clamp(0.0, 1.0)
       * self.phase.sin()
       * 0.32;
-    let course = if remaining < 0.08 * self.scale {
-      self.heading
-    } else {
-      rotate(direction, weave)
-    };
+    let mut course = rotate(direction, weave);
+    // Once at the chosen point, look toward the mouse without changing the
+    // recorded body path. Its heading is always the continuous physical angle.
+    if remaining < 0.08 * self.scale {
+      course = if let Some((x, y)) = self
+        .mouse
+        .filter(|_| matches!(self.state, Travel::Tracking))
+      {
+        Point::new(f32::from(x) + 0.5, (f32::from(y) + 0.5) * self.aspect)
+          .sub(self.head)
+          .unit()
+      } else {
+        self.heading
+      };
+    }
     let error = if course.norm() > 0.1 {
       angle_error(self.heading, course)
     } else {
@@ -500,17 +608,21 @@ impl Motion {
           self.spawn();
           return;
         },
-        Travel::Tracking => {
+        Travel::Tracking if self.mouse.is_none() => {
           self.pause += DT;
-          if self.pause > 0.25 {
+          if self.pause > 1.3 {
             self.idle_target = None;
             self.pause = 0.0;
           }
         },
+        _ => {},
       }
     } else {
       self.pause = 0.0;
     }
+    // No separate limb or tail oscillators are driven by cursor events. The
+    // actual travelled distance drives the subtle stroke cycle; at rest it
+    // eases to a stable, exactly repeatable pose.
     let target_activity = (self.velocity.norm() / max_speed).clamp(0.0, 1.0);
     self.activity +=
       (target_activity - self.activity) * (1.0 - (-DT * 5.0).exp());
@@ -575,14 +687,101 @@ mod tests {
   }
 
   #[test]
-  fn roaming_has_bounded_turns_and_no_position_jumps() {
+  fn arrival_stops_near_stationary_pointer_and_tail_settles() {
     let mut m = motion();
+    m.mouse_move(99, 4);
+    run(&mut m, 20.0);
+    let pointer = Point::new(99.5, 9.0);
+    let distance = m.head.sub(pointer).norm();
+    assert!(
+      (STOP_RADIUS * m.scale - 1.0..STOP_RADIUS * m.scale * 2.0 + 1.0)
+        .contains(&distance),
+      "distance {distance}"
+    );
+    assert!(m.velocity.norm() < 0.02);
+    let head = m.head;
+    let tail = m.nodes;
     run(&mut m, 3.0);
+    assert!(m.head.sub(head).norm() < 0.05);
+    assert!(
+      m.nodes
+        .iter()
+        .zip(tail)
+        .all(|(&node, old)| node.sub(old).norm() < 0.001)
+    );
+    m.mouse_move(9, 34);
+    let mut travelled = 0.0;
+    for _ in 0..(1.0 / DT).ceil() as usize {
+      let old_head = m.head;
+      m.tick();
+      travelled += m.head.sub(old_head).norm();
+    }
+    assert!(m.head.sub(head).norm() > 1.0);
+    // The tail advances by distance travelled; on a banked turn its chord
+    // displacement can exceed the shorter chord of the curving head.
+    assert!(m.nodes[SEGMENTS].sub(tail[SEGMENTS]).norm() <= travelled + 0.025);
+    run(&mut m, 20.0);
+    assert!(m.velocity.norm() < 0.05);
+    assert!(
+      m.head.sub(Point::new(9.5, 69.0)).norm()
+        < STOP_RADIUS * m.scale * 2.0 + 2.0
+    );
+  }
+
+  #[test]
+  fn arrival_is_stable_across_random_edges() {
+    for seed in 0..12 {
+      let mut m = Motion::with_rng(StdRng::seed_from_u64(seed));
+      m.set_layout(Rect::new(0, 1, 120, 38), Rect::new(25, 15, 70, 9));
+      m.mouse_move(99, 4);
+      run(&mut m, 25.0);
+      let distance = m.head.sub(Point::new(99.5, 9.0)).norm();
+      assert!(
+        m.velocity.norm() < 0.05
+          && distance <= STOP_RADIUS * m.scale * 2.0 + 1.0,
+        "seed {seed}: head {:?}, speed {}, distance {distance}",
+        m.head,
+        m.velocity.norm()
+      );
+      assert!(m.nodes.iter().all(|p| p.x.is_finite() && p.y.is_finite()));
+      m.mouse_move(65, 18);
+      run(&mut m, 18.0);
+      let (_, block) = m.world().unwrap();
+      // The visible artwork is always clipped; the resting head is outside
+      // the protected form itself even if it swam behind it during a turn.
+      assert!(
+        !block.unwrap().contains(m.head),
+        "seed {seed}: {:?}",
+        m.head
+      );
+      assert!(
+        m.velocity.norm() < 0.05,
+        "seed {seed} did not settle beside the form"
+      );
+    }
+  }
+
+  #[test]
+  fn changing_cursor_has_bounded_turns_and_no_position_jumps() {
+    let mut m = motion();
+    m.mouse_move(95, 4);
+    run(&mut m, 18.0);
     let mut max_turn = 0.0_f32;
     let mut max_step = 0.0_f32;
     let mut max_tail_step = 0.0_f32;
     let mut max_angular_accel = 0.0_f32;
-    for _ in 0..1800 {
+    for tick in 0..1800 {
+      // Smooth curve followed by abrupt reversals, including 180-degree turns.
+      if tick % 6 == 0 {
+        let t = tick as f32 * DT * 0.7;
+        m.mouse_move(
+          (60.0 + 47.0 * t.cos()).round() as u16,
+          (19.0 + 14.0 * t.sin()).round() as u16,
+        );
+      }
+      if tick == 900 {
+        m.mouse_move(5, 34);
+      }
       let old = m.head;
       let heading = m.heading;
       let tail = m.nodes[SEGMENTS];
@@ -642,7 +841,7 @@ mod tests {
   }
 
   #[test]
-  fn eventually_leaves_and_reenters() {
+  fn no_mouse_eventually_leaves_and_reenters() {
     let mut m = motion();
     let mut leaving = false;
     let mut reentered = false;

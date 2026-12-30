@@ -1,0 +1,330 @@
+//! Native Wayland window. Cage owns the seat and draws the system pointer.
+mod raster;
+use std::{
+  error::Error,
+  sync::Arc,
+  time::{Duration, Instant},
+};
+
+use crossterm::event::{
+  KeyCode,
+  KeyEvent,
+  KeyModifiers,
+  MouseButton,
+  MouseEvent,
+  MouseEventKind,
+};
+use raster::Raster;
+use softbuffer::{Context, Surface};
+use tokio::{runtime::Handle, sync::RwLock};
+use tui::Terminal;
+use winit::{
+  application::ApplicationHandler,
+  event::{ElementState, MouseButton as Button, MouseScrollDelta, WindowEvent},
+  event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
+  keyboard::{Key, ModifiersState, NamedKey},
+  platform::wayland::EventLoopBuilderExtWayland,
+  window::{Window, WindowId},
+};
+
+use crate::{Events, Greeter, Ipc, event::Event, keyboard, ui};
+
+type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+struct View {
+  window:   Arc<Window>,
+  surface:  Surface<Arc<Window>, Arc<Window>>,
+  terminal: Terminal<Raster>,
+}
+
+impl View {
+  fn open(el: &ActiveEventLoop) -> Result<Self> {
+    let window = Arc::new(
+      el.create_window(
+        Window::default_attributes()
+          .with_title("tuigreet")
+          .with_decorations(false)
+          .with_inner_size(winit::dpi::LogicalSize::new(1100, 720)),
+      )?,
+    );
+    let context = Context::new(window.clone())?;
+    let surface = Surface::new(&context, window.clone())?;
+    let mut raster = Raster::new()?;
+    let s = window.inner_size();
+    raster.resize(s.width as usize, s.height as usize, window.scale_factor());
+    Ok(Self {
+      window,
+      surface,
+      terminal: Terminal::new(raster)?,
+    })
+  }
+
+  fn draw(
+    &mut self,
+    greeter: Arc<RwLock<Greeter>>,
+    advance: bool,
+  ) -> Result<()> {
+    let s = self.window.inner_size();
+    let (Ok(w), Ok(h)) = (s.width.try_into(), s.height.try_into()) else {
+      return Ok(());
+    };
+    self.surface.resize(w, h)?;
+    let scale = self.window.scale_factor();
+    if self.terminal.backend_mut().resize(
+      s.width as usize,
+      s.height as usize,
+      scale,
+    ) {
+      self.terminal.clear()?;
+    }
+    let mut frame = self.surface.buffer_mut()?;
+    if s.width as f64 / scale < 400. || s.height as f64 / scale < 240. {
+      frame.fill(0x0B0D12);
+    } else {
+      Handle::current().block_on(ui::draw(
+        greeter,
+        &mut self.terminal,
+        advance,
+      ))?;
+      self.terminal.backend().copy_to(&mut frame);
+    }
+    frame.present()?;
+    Ok(())
+  }
+}
+
+struct App {
+  view:      Option<View>,
+  greeter:   Arc<RwLock<Greeter>>,
+  ipc:       Ipc,
+  pointer:   Option<(u16, u16)>,
+  modifiers: ModifiersState,
+  wheel:     f64,
+  next:      Instant,
+  advance:   bool,
+  error:     Option<Box<dyn Error>>,
+}
+
+fn key_code(key: &Key) -> Option<KeyCode> {
+  use NamedKey::*;
+  Some(match key {
+    Key::Character(s) => KeyCode::Char(s.chars().next()?),
+    Key::Named(named) => {
+      match named {
+        Escape => KeyCode::Esc,
+        Enter => KeyCode::Enter,
+        Tab => KeyCode::Tab,
+        Space => KeyCode::Char(' '),
+        Backspace => KeyCode::Backspace,
+        Delete => KeyCode::Delete,
+        Home => KeyCode::Home,
+        End => KeyCode::End,
+        ArrowLeft => KeyCode::Left,
+        ArrowRight => KeyCode::Right,
+        ArrowUp => KeyCode::Up,
+        ArrowDown => KeyCode::Down,
+        F1 => KeyCode::F(1),
+        F2 => KeyCode::F(2),
+        F3 => KeyCode::F(3),
+        F4 => KeyCode::F(4),
+        F5 => KeyCode::F(5),
+        F6 => KeyCode::F(6),
+        F7 => KeyCode::F(7),
+        F8 => KeyCode::F(8),
+        F9 => KeyCode::F(9),
+        F10 => KeyCode::F(10),
+        F11 => KeyCode::F(11),
+        F12 => KeyCode::F(12),
+        _ => return None,
+      }
+    },
+    _ => return None,
+  })
+}
+
+impl App {
+  fn mouse(&self, kind: MouseEventKind) -> Result<()> {
+    if let Some((column, row)) = self.pointer {
+      let event = MouseEvent {
+        column,
+        row,
+        kind,
+        modifiers: KeyModifiers::empty(),
+      };
+      if Handle::current().block_on(keyboard::handle_mouse(
+        self.greeter.clone(),
+        event,
+        self.ipc.clone(),
+      ))? {
+        self.redraw();
+      }
+    }
+    Ok(())
+  }
+  fn redraw(&self) {
+    if let Some(view) = &self.view {
+      view.window.request_redraw();
+    }
+  }
+  fn input(&mut self, el: &ActiveEventLoop, event: WindowEvent) -> Result<()> {
+    match event {
+      WindowEvent::CloseRequested => el.exit(),
+      WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
+      WindowEvent::Focused(false) => {
+        self.modifiers = ModifiersState::empty();
+        self.pointer = None;
+      },
+      WindowEvent::KeyboardInput {
+        event,
+        is_synthetic: false,
+        ..
+      } if event.state.is_pressed() => {
+        if self.modifiers.control_key()
+          && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("q"))
+        {
+          el.exit();
+          return Ok(());
+        }
+        if let Some(code) = key_code(&event.logical_key) {
+          let mut modifiers = KeyModifiers::empty();
+          modifiers.set(KeyModifiers::CONTROL, self.modifiers.control_key());
+          modifiers.set(KeyModifiers::ALT, self.modifiers.alt_key());
+          modifiers.set(KeyModifiers::SHIFT, self.modifiers.shift_key());
+          Handle::current().block_on(keyboard::handle(
+            self.greeter.clone(),
+            KeyEvent::new(code, modifiers),
+            self.ipc.clone(),
+          ))?;
+          self.redraw();
+        }
+      },
+      WindowEvent::CursorMoved { position, .. } => {
+        if let Some(view) = &self.view {
+          let cell = view.terminal.backend().position(position.x, position.y);
+          if self.pointer != Some(cell) {
+            self.pointer = Some(cell);
+            self.mouse(MouseEventKind::Moved)?;
+          }
+        }
+      },
+      WindowEvent::CursorLeft { .. } => self.pointer = None,
+      WindowEvent::MouseInput {
+        button,
+        state: ElementState::Pressed,
+        ..
+      } => {
+        let button = match button {
+          Button::Left => MouseButton::Left,
+          Button::Right => MouseButton::Right,
+          _ => return Ok(()),
+        };
+        self.mouse(MouseEventKind::Down(button))?;
+      },
+      WindowEvent::MouseWheel { delta, .. } => {
+        self.wheel += match delta {
+          MouseScrollDelta::LineDelta(_, y) => f64::from(y),
+          MouseScrollDelta::PixelDelta(p) => p.y / 40.,
+        };
+        let steps = self.wheel.trunc().clamp(-8., 8.) as i32;
+        self.wheel = self.wheel.fract();
+        for _ in 0..steps.unsigned_abs() {
+          self.mouse(if steps > 0 {
+            MouseEventKind::ScrollUp
+          } else {
+            MouseEventKind::ScrollDown
+          })?;
+        }
+      },
+      WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => {
+        self.redraw()
+      },
+      WindowEvent::RedrawRequested => {
+        if let Some(view) = self.view.as_mut() {
+          view.draw(self.greeter.clone(), std::mem::take(&mut self.advance))?;
+        }
+      },
+      _ => {},
+    }
+    Ok(())
+  }
+}
+
+impl ApplicationHandler<Event> for App {
+  fn resumed(&mut self, el: &ActiveEventLoop) {
+    if self.view.is_none() {
+      match View::open(el) {
+        Ok(view) => self.view = Some(view),
+        Err(e) => {
+          self.error = Some(e);
+          el.exit();
+        },
+      }
+    }
+  }
+  fn window_event(
+    &mut self,
+    el: &ActiveEventLoop,
+    _: WindowId,
+    event: WindowEvent,
+  ) {
+    if let Err(e) = self.input(el, event) {
+      self.error = Some(e);
+      el.exit();
+    }
+  }
+  fn user_event(&mut self, el: &ActiveEventLoop, event: Event) {
+    match event {
+      Event::Exit(_) => el.exit(),
+      Event::SetFrameRate(_) => self.next = Instant::now(),
+      _ => self.redraw(),
+    }
+  }
+  fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+    let now = Instant::now();
+    if now >= self.next {
+      let fps = Handle::current()
+        .block_on(self.greeter.read())
+        .frame_rate()
+        .clamp(1., 120.);
+      self.next = now + Duration::from_secs_f64(1. / fps);
+      self.advance = true;
+      self.redraw();
+    }
+    el.set_control_flow(ControlFlow::WaitUntil(self.next));
+  }
+}
+
+pub async fn preview(greeter: Greeter, mut events: Events) -> Result<()> {
+  if !greeter.mock {
+    return Err("The experimental Wayland backend requires --mock".into());
+  }
+  let mut builder = EventLoop::<Event>::with_user_event();
+  builder.with_wayland();
+  let el = builder.build()?;
+  let proxy = el.create_proxy();
+  let (greeter, ipc) = crate::start_session(greeter).await;
+  let pump = tokio::spawn(async move {
+    while let Some(event) = events.next().await {
+      if proxy.send_event(event).is_err() {
+        break;
+      }
+    }
+  });
+  let mut app = App {
+    view: None,
+    greeter,
+    ipc,
+    pointer: None,
+    modifiers: ModifiersState::empty(),
+    wheel: 0.,
+    next: Instant::now(),
+    advance: true,
+    error: None,
+  };
+  tokio::task::block_in_place(|| el.run_app(&mut app))?;
+  pump.abort();
+  if let Some(error) = app.error {
+    return Err(error);
+  }
+  Ok(())
+}

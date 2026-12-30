@@ -30,7 +30,9 @@ async fn render_ui(
   let (backend, buffer, _rx) = TestBackend::new(width, height);
   let mut terminal = Terminal::new(backend).unwrap();
 
-  ui::draw(greeter.clone(), &mut terminal).await.unwrap();
+  ui::draw(greeter.clone(), &mut terminal, true)
+    .await
+    .unwrap();
 
   let locked_buffer = buffer.lock().unwrap();
   locked_buffer.clone()
@@ -880,7 +882,9 @@ async fn test_eyes_leave_the_login_form_and_status_unchanged() {
   let baseline = render_ui(greeter.clone(), 120, 40).await;
   {
     let mut g = greeter.write().await;
-    let eyes = animation::build_default(Kind::Eyes);
+    let mut eyes = animation::build_default(Kind::Eyes);
+    assert!(eyes.wants_mouse());
+    eyes.mouse_move(15, 5);
     g.animation = Some(eyes);
   }
   let _ = render_ui(greeter.clone(), 120, 40).await;
@@ -918,7 +922,9 @@ async fn test_dragon_keeps_login_and_status_legible() {
   let baseline = render_ui(greeter.clone(), 120, 40).await;
   {
     let mut g = greeter.write().await;
-    let dragon = animation::build_default(Kind::Dragon);
+    let mut dragon = animation::build_default(Kind::Dragon);
+    assert!(dragon.wants_mouse());
+    dragon.mouse_move(99, 6);
     g.animation = Some(dragon);
   }
   let mut rendered = render_ui(greeter.clone(), 120, 40).await;
@@ -952,4 +958,97 @@ async fn test_dragon_keeps_login_and_status_legible() {
     }
   }
   assert!(painted > 18, "Dragon should paint outside the form");
+}
+
+#[tokio::test]
+async fn mouse_uses_rendered_buttons_and_menu_rows() {
+  use crossterm::event::{
+    KeyCode,
+    KeyModifiers,
+    MouseButton,
+    MouseEvent,
+    MouseEventKind,
+  };
+  let greeter = test_greeter();
+  {
+    let mut g = greeter.write().await;
+    g.mode = Mode::Username;
+    g.status_show_background = true;
+    g.kb_background = 9;
+    g.loaded_config
+      .get_or_insert_with(Config::default)
+      .layout
+      .window_padding = Some(1);
+    g.backgrounds.options = ui::background::options("None");
+  }
+  let buffer = render_ui(greeter.clone(), 150, 40).await;
+  let (x, y) = (0..40)
+    .find_map(|y| {
+      get_line(&buffer, y, 150)
+        .chars()
+        .collect::<Vec<_>>()
+        .windows(2)
+        .position(|w| w == ['F', '9'])
+        .map(|x| (x as u16, y))
+    })
+    .unwrap();
+  let click = MouseEvent {
+    kind:      MouseEventKind::Down(MouseButton::Left),
+    column:    x,
+    row:       y,
+    modifiers: KeyModifiers::empty(),
+  };
+  let ipc = crate::ipc::Ipc::new();
+  crate::keyboard::handle_mouse(greeter.clone(), click, ipc.clone())
+    .await
+    .unwrap();
+  assert_eq!(greeter.read().await.mode, Mode::Background);
+  render_ui(greeter.clone(), 150, 40).await;
+  let rows = greeter.read().await.mouse.rows;
+  let row = MouseEvent {
+    column: rows.x,
+    row: rows.y + 1,
+    ..click
+  };
+  crate::keyboard::handle_mouse(
+    greeter.clone(),
+    MouseEvent {
+      kind: MouseEventKind::ScrollDown,
+      ..row
+    },
+    ipc,
+  )
+  .await
+  .unwrap();
+  let mut g = greeter.write().await;
+  assert_eq!(g.backgrounds.selected, 1);
+  assert_eq!(
+    ui::mouse_key(&mut g, MouseEvent {
+      kind: MouseEventKind::Down(MouseButton::Right),
+      ..row
+    }),
+    Some(KeyCode::Esc)
+  );
+  assert_eq!(ui::mouse_key(&mut g, MouseEvent { column: 0, ..row }), None);
+  assert_eq!(
+    ui::mouse_key(&mut g, MouseEvent { row: rows.y, ..row }),
+    Some(KeyCode::Enter)
+  );
+  assert_eq!(g.backgrounds.selected, 0);
+  g.mode = Mode::Power;
+  assert_eq!(ui::mouse_key(&mut g, row), None);
+  g.powers.options = vec![Default::default(); 2];
+  drop(g);
+  render_ui(greeter.clone(), 150, 40).await;
+  let mut g = greeter.write().await;
+  let rows = g.mouse.rows;
+  assert_eq!(
+    ui::mouse_key(&mut g, MouseEvent {
+      column: rows.x,
+      row: rows.y + 1,
+      ..click
+    }),
+    Some(KeyCode::Null)
+  );
+  assert_eq!(g.powers.selected, 1);
 }

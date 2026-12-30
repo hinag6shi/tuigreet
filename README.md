@@ -7,7 +7,34 @@ a looping backdrop. The login form clears the cells behind it as you type.
 [greetd]: https://git.sr.ht/~kennylevinsen/greetd
 [release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.17.0
 
-## Arch Linux quick start
+**[v0.17.0][release] is the final TTY release.** It uses keyboard controls
+only. Eyes look around independently and Dragon picks its own flight path.
+Development on `master` continues with Cage and a custom Wayland renderer.
+
+## Wayland preview (development only)
+
+Build from this checkout and run inside a Wayland session. On Arch Linux,
+the default font comes from `ttf-dejavu`. Set `TUIGREET_FONT` to the path
+of another monospace TTF to override it.
+
+```sh
+cargo build --locked -p tuigreet --features graphics
+./target/debug/tuigreet --graphics --mock --no-config --background eyes
+```
+
+With the `cage` package installed, try the same preview under Cage.
+
+```sh
+cage -- ./target/debug/tuigreet --graphics --mock --no-config --background dragon
+```
+
+The compositor draws the pointer independently of the text grid. Move it
+to guide Dragon or attract the eyes, click an eye to close it, or press
+**F4** to switch backgrounds. **Ctrl+Q** exits. No terminal emulator or GPM
+is required. Graphics currently requires `--mock` and cannot authenticate
+users. Keep the stable TTY command in your greetd configuration.
+
+## Arch Linux quick start (stable TTY)
 
 Download `greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst`
 and `SHA256SUMS.txt` from [v0.17.0][release]. Run these commands in the
