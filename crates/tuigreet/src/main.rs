@@ -46,8 +46,8 @@ async fn main() {
 
   #[cfg(feature = "graphics")]
   if greeter.config().opt_present("graphics") {
-    if let Err(error) = graphics::preview(greeter, events).await {
-      eprintln!("Wayland preview failed: {error}");
+    if let Err(error) = graphics::run(greeter, events).await {
+      eprintln!("Wayland greeter failed: {error}");
       process::exit(1);
     }
     return;
@@ -83,7 +83,8 @@ async fn start_session(mut greeter: Greeter) -> (Arc<RwLock<Greeter>>, Ipc) {
       .await;
   }
 
-  if greeter.user_menu
+  if !greeter.working
+    && greeter.user_menu
     && greeter.users.options.len() == 1
     && let Some(user) = greeter.users.options.first().cloned()
   {
@@ -108,7 +109,12 @@ async fn start_session(mut greeter: Greeter) -> (Arc<RwLock<Greeter>>, Ipc) {
 
     async move {
       loop {
-        let _ = ipc.handle(greeter.clone()).await;
+        if ipc.handle(greeter.clone()).await.is_err() {
+          if let Some(tx) = greeter.read().await.events.clone() {
+            let _ = tx.send(Event::Exit(AuthStatus::Failure)).await;
+          }
+          break;
+        }
       }
     }
   });

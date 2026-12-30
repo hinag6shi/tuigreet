@@ -2,14 +2,49 @@
 
 [Quick start](README.md) · [Preview](#wayland-preview) · [Installation](#installing-tuigreet) · [Configuration](#configuration) · [Themes](#theming) · [Testing](#running-the-tests)
 
-Use [0.17.0][release] for a real [greetd] login. Instructions using
-`tuigreet` without `--graphics` refer to the terminal interface.
-The [Wayland alpha](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0-alpha.1)
-is for mock sessions. Both versions install `/usr/bin/tuigreet` on Arch.
-Examples using `./target/debug/tuigreet` assume a source checkout.
+[0.18.0][release] supports keyboard-only TTY login and native Wayland login
+through [greetd]. Both use the same executable. The examples below use
+`--mock` for previewing the interface without authentication.
 
+[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0
 [greetd]: https://git.sr.ht/~kennylevinsen/greetd
-[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.17.0
+
+## Wayland login
+
+Use the release executable with the graphics feature. Debug builds
+intentionally request `true` instead of starting the selected desktop.
+To build the executable from source, run
+
+```sh
+cargo build --locked --release -p tuigreet --features graphics
+```
+
+1. Install Cage, Wayland client libraries, libxkbcommon and DejaVu Sans Mono.
+   Ensure a desktop session is installed or supply your existing `--cmd`.
+2. Run `cage -- tuigreet --graphics --mock --no-config --background eyes`
+   to test rendering. Use dummy input. Check your keyboard layout in Cage.
+3. Save a backup of `/etc/greetd/config.toml`. Keep a second working TTY
+   available. Only use trusted, administrator-controlled configuration,
+   fonts, commands and media readable by the greeter account.
+4. In the existing `[default_session]`, keep the current user and change
+   the command as shown below. Preserve your existing session flags.
+
+```toml
+command = "/usr/bin/cage -s -- /usr/bin/tuigreet --graphics --background eyes"
+```
+
+5. Test at the next login after saving your work. Do not restart greetd
+   from an active desktop session. If the screen fails, switch to another
+   TTY, restore the saved configuration and reboot when ready.
+   Inspect `journalctl -b -u greetd` for startup errors.
+
+The compositor hosts the login window. greetd owns authentication, PAM
+and launching the selected desktop. The graphical client uses the same
+IPC flow as TTY and exits after acknowledgement. Ctrl+Q exits only in
+mock mode. A missing socket or an interrupted login fails closed.
+
+See the [ArchWiki greetd guide](https://wiki.archlinux.org/title/Greetd)
+for session and compositor setup.
 
 ## Wayland preview
 
@@ -31,8 +66,7 @@ cage -- ./target/debug/tuigreet --graphics --mock --no-config --background drago
 The compositor draws the pointer independently of the text grid. Move it
 to guide Dragon or attract the eyes, click an eye to close it, or press
 **F4** to switch backgrounds. **Ctrl+Q** exits. No terminal emulator or GPM
-is required. Graphics currently requires `--mock` and cannot authenticate
-users. Keep the stable TTY command in your greetd configuration.
+is required. Remove `--mock` only when launching the greeter from greetd.
 
 ### Controls and troubleshooting
 
@@ -51,7 +85,7 @@ users. Keep the stable TTY command in your greetd configuration.
 The window uses a software renderer with a glyph cache. Text and click targets
 follow the character grid while the system pointer moves independently.
 The surface limit is 16,777,216 pixels. Enter only dummy credentials during
-testing. The alpha does not test PAM, real authentication or session handoff.
+testing. The automated protocol test uses synthetic prompts and does not exercise PAM or a physical seat.
 
 ### Full-color video (Wayland preview)
 
@@ -87,16 +121,16 @@ If decoding fails, the controls stay available and the terminal reports the
 error. The default `render = "ascii"` keeps the existing GIF renderer and
 its palette, brightness and character settings.
 
-## Arch Linux quick start (stable TTY)
+## Arch Linux quick start (TTY)
 
-Download `greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst`
-and `SHA256SUMS.txt` from [v0.17.0][release]. Run these commands in the
+Download `greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst`
+and `SHA256SUMS.txt` from [v0.18.0][release]. Run these commands in the
 download directory. The package provides `greetd-tuigreet` and conflicts with
 the distribution package because both install `/usr/bin/tuigreet`.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst
 tuigreet --mock --background japan-fish
 ```
 
@@ -131,9 +165,9 @@ a custom, one-line greeting message _instead of_ `/etc/issue` using the
 
 ### Final TTY release
 
-Version 0.17.0 is the last terminal release. Use the keyboard to navigate.
+Version 0.17.0 was the last TTY-only release. Use the keyboard to navigate.
 Mouse input, the GPM relay and cursor settings have been removed.
-Future development targets Cage with a native graphical backend.
+Version 0.18.0 adds Wayland and retains TTY as the default.
 
 ### Prompt Customization
 
@@ -263,45 +297,45 @@ reduce the frame count to fit the budget (about four bytes per cell per frame).
 
 ## Installing Tuigreet
 
-### Standalone Wayland alpha
+### Standalone Wayland build
 
 Download the binary matching your architecture and the checksum file from
-[0.18.0-alpha.1](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0-alpha.1)
+[0.18.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0)
 into a fresh directory. This example uses x86_64. Choose `aarch64`, `i686`
 or `armv7` for other targets. The preview needs GNU libc, Wayland client
 libraries, libxkbcommon and a monospace font. Font paths vary by distribution.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt &&
-  chmod +x ./tuigreet-0.18.0-alpha.1-x86_64 &&
-  ./tuigreet-0.18.0-alpha.1-x86_64 --graphics --mock --no-config --background eyes
+  chmod +x ./tuigreet-0.18.0-x86_64 &&
+  ./tuigreet-0.18.0-x86_64 --graphics --mock --no-config --background eyes
 ```
 
 The [Arch package](README.md#arch-linux-x86_64) upgrades the existing
 `greetd-tuigreet-hinag6shi-bin` package in place. The command without
 `--graphics` still uses the terminal backend. To roll back, reinstall the
-verified 0.17.0 package with `pacman -U` and remove alpha-only options.
+verified 0.17.0 package with `pacman -U` and remove newer options.
 The configuration examples live in the source repository.
 
 
 ### Standalone Linux binaries for stable TTY
 
-Choose a file from [v0.17.0][release] using `uname -m`. The binaries use
-GNU libc. On Arch Linux x86_64 you can also use the [pacman package](#arch-linux-quick-start-stable-tty).
+Choose a file from [v0.18.0][release] using `uname -m`. The binaries use
+GNU libc. On Arch Linux x86_64 you can also use the [pacman package](#arch-linux-quick-start-tty).
 
 | Machine | Download |
 | --- | --- |
-| x86_64 (glibc 2.39+) | `tuigreet-0.17.0-x86_64` |
-| aarch64 | `tuigreet-0.17.0-aarch64` |
-| i686 | `tuigreet-0.17.0-i686` |
-| armv7l (hard float) | `tuigreet-0.17.0-armv7` |
+| x86_64 (glibc 2.39+) | `tuigreet-0.18.0-x86_64` |
+| aarch64 | `tuigreet-0.18.0-aarch64` |
+| i686 | `tuigreet-0.18.0-i686` |
+| armv7l (hard float) | `tuigreet-0.18.0-armv7` |
 
 Download `SHA256SUMS.txt` alongside the executable. For example, on x86_64:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-chmod +x tuigreet-0.17.0-x86_64
-./tuigreet-0.17.0-x86_64 --mock --background japan-fish
+chmod +x tuigreet-0.18.0-x86_64
+./tuigreet-0.18.0-x86_64 --mock --background japan-fish
 ```
 
 ### With Nix
@@ -316,7 +350,7 @@ For stable TTY, check out the release tag. Rustup reads the toolchain file in th
 
 ```sh
 # Clone the repository and navigate to it
-$ git clone --branch v0.17.0 https://github.com/hinag6shi/tuigreet && cd tuigreet
+$ git clone --branch v0.18.0 https://github.com/hinag6shi/tuigreet && cd tuigreet
 
 # Build in release mode
 $ cargo build --release --locked
@@ -325,7 +359,7 @@ $ cargo build --release --locked
 # steps instead of trying to copy the binary.
 # $ mv target/release/tuigreet /usr/local/bin/tuigreet
 # You can also use cargo to build and install from Git:
-# $ cargo install --git https://github.com/hinag6shi/tuigreet --tag v0.17.0 --locked tuigreet
+# $ cargo install --git https://github.com/hinag6shi/tuigreet --tag v0.18.0 --locked tuigreet
 ```
 
 > [!NOTE]
@@ -733,7 +767,7 @@ for the minimum and maximum UIDs are selected as follows, for each value:
 
 ### Theming
 
-#### Panel frames and palettes (Wayland alpha)
+#### Panel frames and palettes (Wayland)
 
 Try a [ready-made configuration](contrib/themes) from your checkout.
 
@@ -874,6 +908,16 @@ tuigreet --mock
 
 ## Running the tests
 
+With Cage, Python 3, wtype and the default font installed, exercise the
+release binary in a private headless compositor. A temporary protocol server
+checks a rejected password, retry, second challenge, session command and exit.
+
+```sh
+cargo build --locked --release --features graphics -p tuigreet
+python3 contrib/tests/wayland-login.py target/release/tuigreet
+```
+
+
 Run both build configurations from the workspace root.
 
 ```sh
@@ -914,9 +958,8 @@ workflow builds four GNU/Linux executables and the Arch Linux x86_64 package.
 Run it manually on a branch to download test artifacts from Actions.
 
 For a release, update the workspace version, lockfile, download examples and
-changelog. Stable tags such as `v0.17.0` build the terminal package.
-Tags such as `v0.18.0-alpha.1` enable graphics and publish a GitHub
-prerelease. Arch maps `0.18.0-alpha.1` to `0.18.0alpha1`. After the checks and all
+changelog. Stable tags such as `v0.18.0` publish both backends in one package.
+Alpha tags such as `v0.18.0-alpha.1` publish a prerelease. After the checks and all
 builds pass, the workflow publishes the artifacts and `SHA256SUMS.txt`.
 If publication is interrupted, run **Linux release** manually on the existing
 tag. Pass the successful run ID to **Publish existing Linux build** on master.

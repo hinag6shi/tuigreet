@@ -137,6 +137,8 @@ impl View {
 }
 
 struct App {
+  mock:      bool,
+  completed: bool,
   view:      Option<View>,
   greeter:   Arc<RwLock<Greeter>>,
   ipc:       Ipc,
@@ -222,7 +224,8 @@ impl App {
         is_synthetic: false,
         ..
       } if event.state.is_pressed() => {
-        if self.modifiers.control_key()
+        if self.mock
+          && self.modifiers.control_key()
           && matches!(&event.logical_key, Key::Character(c) if c.eq_ignore_ascii_case("q"))
         {
           el.exit();
@@ -317,7 +320,22 @@ impl ApplicationHandler<Event> for App {
   }
   fn user_event(&mut self, el: &ActiveEventLoop, event: Event) {
     match event {
-      Event::Exit(_) => el.exit(),
+      Event::Exit(status) => {
+        self.completed = matches!(status, crate::AuthStatus::Success);
+        el.exit();
+      },
+      Event::PowerCommand(command) if !self.mock => {
+        let greeter = self.greeter.clone();
+        tokio::spawn(async move {
+          if matches!(
+            crate::power::run(&greeter, command).await,
+            crate::power::PowerPostAction::ClearScreen
+          ) && let Some(tx) = greeter.read().await.events.clone()
+          {
+            let _ = tx.send(Event::Exit(crate::AuthStatus::Cancel)).await;
+          }
+        });
+      },
       Event::SetFrameRate(_) => self.next = Instant::now(),
       _ => self.redraw(),
     }
@@ -337,9 +355,10 @@ impl ApplicationHandler<Event> for App {
   }
 }
 
-pub async fn preview(greeter: Greeter, mut events: Events) -> Result<()> {
-  if !greeter.mock {
-    return Err("The experimental Wayland backend requires --mock".into());
+pub async fn run(greeter: Greeter, mut events: Events) -> Result<()> {
+  let mock = greeter.mock;
+  if !mock && greeter.stream.is_none() {
+    return Err("Wayland login requires greetd".into());
   }
   let mut builder = EventLoop::<Event>::with_user_event();
   builder.with_wayland();
@@ -354,6 +373,8 @@ pub async fn preview(greeter: Greeter, mut events: Events) -> Result<()> {
     }
   });
   let mut app = App {
+    mock,
+    completed: false,
     view: None,
     greeter,
     ipc,
@@ -366,6 +387,15 @@ pub async fn preview(greeter: Greeter, mut events: Events) -> Result<()> {
   };
   tokio::task::block_in_place(|| el.run_app(&mut app))?;
   pump.abort();
+  if !mock && !app.completed {
+    let _ = tokio::time::timeout(Duration::from_secs(1), async {
+      Ipc::cancel(&mut *app.greeter.write().await).await;
+    })
+    .await;
+    if app.error.is_none() {
+      return Err("Wayland login ended before session start".into());
+    }
+  }
   if let Some(error) = app.error {
     return Err(error);
   }

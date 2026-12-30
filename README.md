@@ -2,19 +2,13 @@
 
 An animated login screen for [greetd](https://git.sr.ht/~kennylevinsen/greetd).
 Choose a session, switch ASCII backgrounds with **F4**, or try the native
-Wayland preview with an interactive dragon, custom panel outlines and video.
+Wayland interface with an interactive dragon, custom panel outlines and video.
 
-| Choose a version | What it does |
-| --- | --- |
-| [0.17.0 · stable TTY](https://github.com/hinag6shi/tuigreet/releases/tag/v0.17.0) | Keyboard-only login through greetd. The final TTY release. |
-| [0.18.0-alpha.1 · Wayland preview](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0-alpha.1) | Graphical mock session for trying the new renderer. Runs under Cage or an existing Wayland compositor. |
+[Download 0.18.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0).
+One executable supports terminal login by default and Wayland login with
+`--graphics`. Use `--mock` only for local previews with dummy credentials.
 
-> [!IMPORTANT]
-> Keep **0.17.0** for real logins. Graphics requires `--mock`. It cannot
-> authenticate users or start a desktop session. Leave your greetd command
-> unchanged and use dummy input in the preview.
-
-![Wayland preview with the Iris palette, an outlined panel and Dragon](contrib/assets/wayland-preview.png)
+![Wayland interface with the Iris palette, an outlined panel and Dragon](contrib/assets/wayland-preview.png)
 
 [Full documentation](DOCUMENTATION.md) · [Example configuration](contrib/example.config.toml) · [Changelog](CHANGELOG.md)
 
@@ -39,32 +33,34 @@ from greetd. Use the command above to preview the interface locally.
 
 ## Arch Linux x86_64
 
-Download the package for your chosen release and its `SHA256SUMS.txt`
-into a fresh directory. Run the corresponding commands there.
-
-**[Wayland preview](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0-alpha.1)** uses the same package and `/usr/bin/tuigreet` as stable.
-Installing it replaces the installed version. For a test without changing
-your login setup, use the [standalone executable](DOCUMENTATION.md#standalone-wayland-alpha).
+Download the Arch package and `SHA256SUMS.txt` from
+[0.18.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0)
+to a fresh directory. The package upgrades the same `/usr/bin/tuigreet`.
+Installing it leaves the existing greetd command in place.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt &&
-  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0alpha1-1-x86_64.pkg.tar.zst
-tuigreet --graphics --mock --no-config --background eyes
-```
-
-To run the preview in its own compositor, install `cage` and use
-
-```sh
+  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst
+sudo pacman -S --needed cage wayland libxkbcommon ttf-dejavu
 cage -- tuigreet --graphics --mock --no-config --background dragon
 ```
 
-**[Stable TTY](https://github.com/hinag6shi/tuigreet/releases/tag/v0.17.0)** installs `/usr/bin/tuigreet` and conflicts with the distribution greeter package.
+## Enable Wayland login
 
-```sh
-sha256sum --check --ignore-missing SHA256SUMS.txt &&
-  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst
-tuigreet --mock --background japan-fish
+Keep a working recovery TTY and a copy of your current greetd configuration.
+After testing the preview, replace only the `command` in the existing
+`[default_session]` of `/etc/greetd/config.toml`. Keep your greeter user.
+
+```toml
+command = "/usr/bin/cage -s -- /usr/bin/tuigreet --graphics --background dragon"
 ```
+
+Keep any existing session flags such as `--cmd niri` after `--graphics`.
+Only greetd supplies the login socket. The compositor exits after the greeter
+receives the session acknowledgement. Restore the previous command to return
+to TTY. Read the [deployment and recovery guide](DOCUMENTATION.md#wayland-login)
+before switching. The release was exercised against a test greetd server.
+Verify PAM and session startup on your own hardware.
 
 The releases also include standalone GNU/Linux executables for x86_64,
 i686, aarch64 and armv7 hard float. See the [installation guide](DOCUMENTATION.md#installing-tuigreet)

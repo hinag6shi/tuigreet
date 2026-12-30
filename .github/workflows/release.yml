@@ -55,11 +55,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Build Linux executable
         run: |
-          features=()
-          if [[ "$VERSION" == *-alpha.* ]]; then
-            features=(--features graphics)
-          fi
-          cargo build --locked --release --target "$TARGET" -p tuigreet "${features[@]}"
+          cargo build --locked --release --target "$TARGET" -p tuigreet --features graphics
           install -Dm755 "target/$TARGET/release/tuigreet" "dist/tuigreet-$VERSION-$ARCH"
           file dist/*
       - name: Package for Arch Linux
@@ -67,10 +63,8 @@ jobs:
         run: |
           "dist/tuigreet-$VERSION-$ARCH" --version | grep -F "$VERSION"
           mkdir packaging
-          if [[ "$VERSION" == *-alpha.* ]]; then
-            "dist/tuigreet-$VERSION-$ARCH" --help > help.txt 2>&1
-            grep -F -- --graphics help.txt
-          fi
+          "dist/tuigreet-$VERSION-$ARCH" --help > help.txt 2>&1
+          grep -F -- --graphics help.txt
           cp contrib/arch/PKGBUILD dist/* packaging/
           docker run --rm -v "$PWD/packaging:/build" -w /build \
             -e TUIGREET_VERSION="$VERSION" \

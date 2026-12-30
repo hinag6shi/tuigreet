@@ -209,7 +209,7 @@ power = 12
 # power = "#ff9889"
 # background = "#92ead3"
 
-# Optional full-color Wayland preview. Requires ffmpeg.
+# Optional full-color Wayland background. Requires ffmpeg.
 # [background]
 # kind = "video"
 # fps = 24

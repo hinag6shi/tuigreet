@@ -2,17 +2,14 @@ pkgname=greetd-tuigreet-hinag6shi-bin
 pkgver=${TUIGREET_VERSION:?}
 pkgver=${pkgver/-alpha./alpha}
 pkgrel=1
-pkgdesc="Terminal greeter for greetd with animated ASCII backgrounds"
+pkgdesc="Wayland and terminal greeter for greetd with animated backgrounds"
 arch=('x86_64')
 url="https://github.com/hinag6shi/tuigreet"
 license=('GPL-3.0-only')
 depends=('glibc>=2.39' 'libgcc_s.so' 'greetd')
-if [[ "$TUIGREET_VERSION" == *-alpha.* ]]; then
-    pkgdesc="Terminal greeter for greetd with a native Wayland preview"
-    optdepends=('wayland: graphical preview' 'libxkbcommon: Wayland keyboard input'
-                'ttf-dejavu: default preview font' 'cage: single-application compositor'
-                'ffmpeg: full-color video backgrounds')
-fi
+optdepends=('wayland: graphical login' 'libxkbcommon: Wayland keyboard input'
+            'ttf-dejavu: default graphical font' 'cage: single-application compositor'
+            'ffmpeg: full-color video backgrounds')
 provides=("greetd-tuigreet=$pkgver" 'greetd-greeter')
 conflicts=('greetd-tuigreet' 'tuigreet')
 options=('!strip' '!debug')

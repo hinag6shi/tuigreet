@@ -626,7 +626,7 @@ impl Greeter {
     );
 
     #[cfg(feature="graphics")]
-    opts.optflag("", "graphics", "preview the native Wayland interface with --mock");
+    opts.optflag("", "graphics", "use the native Wayland interface (add --mock for a preview)");
     opts.optflag("h", "help", "show this usage information");
     opts.optflag("v", "version", "print version information");
     opts.optflagopt(
@@ -952,11 +952,6 @@ impl Greeter {
     }
 
     self.mock = self.config().opt_present("mock");
-    #[cfg(feature="graphics")]
-    if self.config().opt_present("graphics") && !self.mock {
-      return Err("--graphics requires --mock during development".into());
-    }
-
     if self.config().opt_present("debug") {
       self.debug = true;
 

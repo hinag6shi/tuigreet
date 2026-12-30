@@ -1,5 +1,60 @@
 # tuigreet Changelog
 
+## 0.18.0
+
+**Wayland login with greetd and Cage is now available without `--mock`.**
+The default remains TTY. The same Arch package and executable support both
+interfaces. Upgrading does not switch your login screen automatically.
+
+### Changes since the alpha
+
+- Connect the native window to greetd for username, password, additional
+  PAM challenges, retries and the selected desktop session.
+- Wait for the session acknowledgement before exiting. Abort on IPC failure
+  and cancel unfinished authentication on window close. Ctrl+Q exits previews only.
+- Forward graphical power actions to the existing power handler. Avoid
+  duplicate session requests for a remembered account and a single-user menu.
+- Keep prompt content out of response logs. Add an isolated Cage login test.
+
+### Also included since 0.17.0
+
+The graphical backend provides a compositor-managed pointer, clickable menus,
+interactive Eyes and Dragon, five UI palettes, per-button colors, free-form
+Bézier panels, ASCII GIFs and silent full-color video via FFmpeg.
+Choose from 11 interface languages with `general.locale`. The standard
+password prompt follows the selected language. Existing TTY controls remain.
+
+### Arch Linux x86_64
+
+Download the package and checksum file from this release into a new directory.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst
+sudo pacman -S --needed cage wayland libxkbcommon ttf-dejavu
+cage -- tuigreet --graphics --mock --no-config --background dragon
+```
+
+### Enable graphical login
+
+Save your current greetd configuration and keep a recovery TTY available.
+In `/etc/greetd/config.toml`, edit the existing `[default_session]` command.
+Preserve your greeter user and any required desktop flags such as `--cmd niri`.
+
+```toml
+command = "/usr/bin/cage -s -- /usr/bin/tuigreet --graphics --background dragon"
+```
+
+Restore your previous command to switch back to TTY. The graphical flow was
+tested in headless Cage with a test greetd protocol server. Physical seat,
+PAM and real desktop handoff still require verification on the target machine.
+
+Standalone GNU/Linux binaries are included for x86_64, i686, aarch64 and armv7 hard float.
+
+[Deployment and recovery](https://github.com/hinag6shi/tuigreet/blob/v0.18.0/DOCUMENTATION.md#wayland-login) ·
+[Configuration](https://github.com/hinag6shi/tuigreet/blob/v0.18.0/contrib/example.config.toml) ·
+[All changes](https://github.com/hinag6shi/tuigreet/compare/v0.17.0...v0.18.0)
+
 ## 0.18.0-alpha.1
 
 **First native Wayland preview.** Run it inside your existing Wayland

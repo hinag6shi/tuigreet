@@ -87,6 +87,9 @@ impl Ipc {
     if let Some(request) = request {
       let stream = {
         let greeter = greeter.read().await;
+        if !greeter.mock && greeter.stream.is_none() {
+          return Err("missing greetd connection".into());
+        }
         greeter.stream.as_ref().map(Arc::clone)
       };
 
@@ -124,7 +127,7 @@ impl Ipc {
       Response::Error { ref error_type, .. } => {
         tracing::info!("received greetd error message: {error_type:?}");
       },
-      ref response => tracing::info!("received greetd message: {:?}", response),
+      _ => tracing::info!("received greetd response"),
     }
 
     match response {
