@@ -2,12 +2,10 @@ use std::{borrow::Cow, error::Error};
 
 use tui::{
   prelude::Rect,
-  style::{Modifier, Style},
   text::Span,
-  widgets::{Block, BorderType, Borders, Clear, Paragraph},
+  widgets::{Clear, Paragraph},
 };
 
-use super::style::Themed;
 use crate::{
   Greeter,
   ui::{
@@ -65,14 +63,9 @@ where
     }
 
     let title = Span::from(titleize(&self.title));
-    let block = Block::default()
-      .title(title)
-      .title_style(theme.of(&[Themed::Title]))
-      .style(theme.of(&[Themed::Container]))
-      .borders(Borders::ALL)
-      .border_type(BorderType::Plain)
-      .border_style(theme.of(&[Themed::Border]));
+    let block = theme.panel().title(title);
 
+    f.render_widget(block, container);
     *rows = Rect::new(
       x.saturating_add(2),
       y.saturating_add(2),
@@ -89,28 +82,16 @@ where
         width.saturating_sub(4),
         1,
       );
-      let option_text = self.get_option(name, index);
+      let option_text = if self.selected == index {
+        Span::styled(name, theme.selected())
+      } else {
+        Span::from(name)
+      };
       let option = Paragraph::new(option_text);
 
       f.render_widget(option, frame);
     }
 
-    f.render_widget(block, container);
-
     Ok((1, 1))
-  }
-
-  fn get_option<'g, S>(&self, name: S, index: usize) -> Span<'g>
-  where
-    S: Into<String>,
-  {
-    if self.selected == index {
-      Span::styled(
-        name.into(),
-        Style::default().add_modifier(Modifier::REVERSED),
-      )
-    } else {
-      Span::from(name.into())
-    }
   }
 }

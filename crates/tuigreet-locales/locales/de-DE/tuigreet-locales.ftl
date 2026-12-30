@@ -11,6 +11,7 @@ action_power = Energie
 date = %a, %d %h %Y - %H:%M
 
 username = Benutzername:
+password = Passwort:
 wait = Bitte warten...
 failed = Authentifizierung fehlgeschlagen. Bitte versuchen Sie es erneut.
 

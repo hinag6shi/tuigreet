@@ -64,6 +64,9 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   let defaults = Config::default();
 
   // General
+  if src.general.locale.is_some() {
+    dest.general.locale = src.general.locale;
+  }
   if src.general.debug != defaults.general.debug {
     dest.general.debug = src.general.debug;
   }
@@ -308,6 +311,9 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   if src.background.matrix.mutate_chance.is_some() {
     dest.background.matrix.mutate_chance = src.background.matrix.mutate_chance;
   }
+  if src.background.video.render.is_some() {
+    dest.background.video.render = src.background.video.render;
+  }
   if src.background.video.color.is_some() {
     dest.background.video.color = src.background.video.color;
   }
@@ -352,7 +358,38 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
     dest.terminal.cell_height_px = src.terminal.cell_height_px;
   }
 
-  // Theme: all fields are Option<String>, default is None
+  // A contour and its two profiles are replaced together.
+  if src.theme.shape.is_some() {
+    dest.theme.shape = src.theme.shape;
+  }
+  dest.theme.keys.extend(src.theme.keys);
+  if src.theme.preset.is_some() {
+    dest.theme.preset = src.theme.preset;
+  }
+  if src.theme.frame.is_some() {
+    dest.theme.frame = src.theme.frame;
+  }
+  if src.theme.frame_chars.is_some() {
+    dest.theme.frame_chars = src.theme.frame_chars;
+  }
+  if src.theme.button_text.is_some() {
+    dest.theme.button_text = src.theme.button_text;
+  }
+  if src.theme.action_bg.is_some() {
+    dest.theme.action_bg = src.theme.action_bg;
+  }
+  if src.theme.active.is_some() {
+    dest.theme.active = src.theme.active;
+  }
+  if src.theme.active_bg.is_some() {
+    dest.theme.active_bg = src.theme.active_bg;
+  }
+  if src.theme.selection.is_some() {
+    dest.theme.selection = src.theme.selection;
+  }
+  if src.theme.selection_bg.is_some() {
+    dest.theme.selection_bg = src.theme.selection_bg;
+  }
   if src.theme.border.is_some() {
     dest.theme.border = src.theme.border;
   }
@@ -385,13 +422,24 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   }
 }
 
+fn read_config(path: &Path) -> Result<String, ConfigError> {
+  use std::io::Read;
+  const MAX: u64 = 1024 * 1024;
+  let mut content = String::new();
+  fs::File::open(path)?.take(MAX + 1).read_to_string(&mut content)?;
+  if content.len() as u64 > MAX {
+    return Err(ConfigError::Validation("TOML file exceeds 1 MiB".into()));
+  }
+  Ok(content)
+}
+
 /// Load configuration from a specific path.
 ///
 /// # Errors
 ///
 /// Returns error if file cannot be read or contains invalid TOML
 fn load_config_from_path(path: &Path) -> Result<Config, ConfigError> {
-  let content = fs::read_to_string(path)?;
+  let content = read_config(path)?;
   match toml::from_str::<Config>(&content) {
     Ok(mut config) => {
       config.secret_mode_specified = toml::from_str::<toml::Table>(&content)
@@ -420,7 +468,7 @@ fn load_default_file_layers() -> Result<Config, ConfigError> {
     if !path.exists() {
       continue;
     }
-    let content = fs::read_to_string(&path)?;
+    let content = read_config(&path)?;
     let mut table = toml::from_str::<toml::Table>(&content)
       .map_err(|error| toml_error(&path, &content, error))?;
     normalize_legacy_asterisks_table(&mut table);
@@ -782,6 +830,32 @@ impl Config {
   ) -> Result<Vec<String>, ConfigError> {
     let mut warnings = Vec::new();
 
+    if let Some(shape) = &self.theme.shape {
+      let [x, y] = shape.padding.unwrap_or([5, 1]);
+      if x > 32 || y > 16 || shape.stroke.is_some_and(|s| s > 8) {
+        return Err(ConfigError::Validation(
+          "theme.shape padding exceeds [32, 16] or stroke exceeds 8".into(),
+        ));
+      }
+      if !(2..=128).contains(&shape.path.len())
+        || shape.path[0].len() != 2
+        || shape.path.iter().any(|segment| {
+          !matches!(segment.len(), 2 | 4 | 6)
+            || segment.iter().any(|&v| v > 1000)
+        })
+      {
+        return Err(ConfigError::Validation(
+          "theme.shape.path needs a start point and 1..127 segments of 2, 4 or 6 coordinates in 0..1000".into(),
+        ));
+      }
+    }
+    if let Some(render) = self.background.video.render.as_deref()
+      && !matches!(render, "ascii" | "native")
+    {
+      return Err(ConfigError::Validation(
+        "background.video.render must be ascii or native".into(),
+      ));
+    }
     if self.display.asterisks.is_some() {
       warnings.push(
         "display.asterisks is deprecated; use secret.mode = \"characters\" or \
@@ -1127,6 +1201,26 @@ fn command_exists(command: &str) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn validate_free_form_path() {
+    for (path, accepted) in [
+      ("[[0,0],[1000,0],[500,1000]]", true),
+      ("[[10,20],[0,30,40,50],[100,200,300,400,500,600]]", true),
+      ("[]", false),
+      ("[[0,0],[1,2,3]]", false),
+      ("[[0,0],[1001,0]]", false),
+      ("[[0,0,1,1],[0,0]]", false),
+    ] {
+      let config: Config = toml::from_str(&format!("[theme.shape]\npath={path}")).unwrap();
+      assert_eq!(config.validate(false).is_ok(), accepted);
+    }
+    let mut config = Config::default();
+    let mut shape = crate::PanelShape::default();
+    shape.path.resize(129, vec![0, 1]);
+    config.theme.shape = Some(shape);
+    assert!(config.validate(false).is_err());
+  }
 
   #[test]
   fn toml_layers_preserve_explicit_default_values() {

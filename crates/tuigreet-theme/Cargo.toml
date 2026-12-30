@@ -7,5 +7,6 @@ license.workspace      = true
 rust-version.workspace = true
 
 [dependencies]
+unicode-width = { workspace = true }
 tuigreet-config = { workspace = true }
 tui             = { workspace = true }

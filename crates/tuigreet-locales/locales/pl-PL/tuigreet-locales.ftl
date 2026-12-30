@@ -14,6 +14,7 @@ date = %a, %d %h %Y - %H:%M
 
 select_user = Naciśnij Enter, by wybrać użytkownika, lub zacznij pisać...
 username = Nazwa użytkownika:
+password = Hasło:
 wait = Proszę czekać...
 failed = Uwierzytelnianie nie powiodło się. Spróbuj ponownie.
 

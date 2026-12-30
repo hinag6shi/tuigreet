@@ -28,6 +28,14 @@ use crate::{
   ui::sessions::{Session, SessionSource, SessionType},
 };
 
+fn secret_prompt(message: &str) -> Cow<'_, str> {
+  // Preserve custom PAM challenges, including PIN and second-factor prompts.
+  match message.trim() {
+    "Password:" | "Password" => Cow::Owned(fl!("password")),
+    _ => Cow::Borrowed(message),
+  }
+}
+
 /// IPC client for communicating with greetd.
 #[derive(Clone)]
 pub struct Ipc(Arc<IpcHandle>);
@@ -129,7 +137,7 @@ impl Ipc {
             greeter.mode = Mode::Password;
             greeter.working = false;
             greeter.asking_for_secret = true;
-            greeter.set_prompt(&auth_message);
+            greeter.set_prompt(&secret_prompt(&auth_message));
           },
 
           AuthMessageType::Visible => {
@@ -475,6 +483,15 @@ mod test {
       "XDG_SESSION_TYPE=x11",
       "XDG_CURRENT_DESKTOP=one:two:three"
     ]);
+  }
+
+  #[test]
+  fn localize_standard_secret_prompt() {
+    assert_eq!(super::secret_prompt("Password: "), fl!("password"));
+    assert_eq!(super::secret_prompt("Password"), fl!("password"));
+    for prompt in ["PIN: ", "New password: ", "Code: ", "Пароль: "] {
+      assert_eq!(super::secret_prompt(prompt), prompt);
+    }
   }
 
   #[test]

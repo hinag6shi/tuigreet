@@ -11,6 +11,7 @@ action_power = Alimentazione
 date = %a, %d %h %Y - %H:%M
 
 username = Nome utente:
+password = Password:
 wait = Attendere...
 failed = Autenticazione fallita, riprova.
 

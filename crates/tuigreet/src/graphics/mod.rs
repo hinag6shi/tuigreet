@@ -1,5 +1,7 @@
 //! Native Wayland window. Cage owns the seat and draws the system pointer.
 mod raster;
+mod shape;
+pub(crate) mod video;
 use std::{
   error::Error,
   sync::Arc,
@@ -31,10 +33,19 @@ use crate::{Events, Greeter, Ipc, event::Event, keyboard, ui};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+fn check_size(w: u32, h: u32) -> Result<()> {
+  if w > 32768 || h > 32768 || u64::from(w) * u64::from(h) > 16_777_216 {
+    return Err("Wayland surface exceeds the 16 megapixel limit".into());
+  }
+  Ok(())
+}
+
 struct View {
   window:   Arc<Window>,
   surface:  Surface<Arc<Window>, Arc<Window>>,
   terminal: Terminal<Raster>,
+  video:    video::Player,
+  outline:  shape::Outline,
 }
 
 impl View {
@@ -51,11 +62,14 @@ impl View {
     let surface = Surface::new(&context, window.clone())?;
     let mut raster = Raster::new()?;
     let s = window.inner_size();
+    check_size(s.width, s.height)?;
     raster.resize(s.width as usize, s.height as usize, window.scale_factor());
     Ok(Self {
       window,
       surface,
       terminal: Terminal::new(raster)?,
+      video: video::Player::default(),
+      outline: shape::Outline::default(),
     })
   }
 
@@ -68,6 +82,7 @@ impl View {
     let (Ok(w), Ok(h)) = (s.width.try_into(), s.height.try_into()) else {
       return Ok(());
     };
+    check_size(s.width, s.height)?;
     self.surface.resize(w, h)?;
     let scale = self.window.scale_factor();
     if self.terminal.backend_mut().resize(
@@ -82,11 +97,39 @@ impl View {
       frame.fill(0x0B0D12);
     } else {
       Handle::current().block_on(ui::draw(
-        greeter,
+        greeter.clone(),
         &mut self.terminal,
         advance,
       ))?;
-      self.terminal.backend().copy_to(&mut frame);
+      let state = Handle::current().block_on(greeter.read());
+      let layer = if let Some(video) =
+        state.animation.as_ref().and_then(|a| a.native())
+      {
+        self
+          .video
+          .update(
+            &video.config,
+            s.width,
+            s.height,
+            state.frame_rate().clamp(1., 120.) as u32,
+            advance,
+          )
+          .map(|pixels| (pixels, video.main, video.panel))
+      } else {
+        self.video = video::Player::default();
+        None
+      };
+      let raster = self.terminal.backend();
+      raster.copy_to(&mut frame, layer);
+      if let Some(shape) = &state.shape {
+        self.outline.draw(
+          &mut frame,
+          raster,
+          shape,
+          state.panel_bounds,
+          &state.theme,
+        );
+      }
     }
     frame.present()?;
     Ok(())

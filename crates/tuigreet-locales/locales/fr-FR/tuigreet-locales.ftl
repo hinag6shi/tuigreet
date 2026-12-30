@@ -13,6 +13,7 @@ date = %a %d %h %Y - %H:%M
 
 select_user = Appuyez sur Entrée pour choisir un utilisateur ou tapez son nom...
 username = Nom d'utilisateur :
+password = Mot de passe :
 wait = Veuillez patienter...
 failed = Erreur d'authentification, veuillez réessayer.
 

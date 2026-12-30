@@ -89,6 +89,14 @@ pub fn get_rect_bounds(
   items: usize,
 ) -> (u16, u16, u16, u16) {
   let width = greeter.width().min(area.width);
+  #[cfg(feature = "graphics")]
+  let width = greeter.shape.as_ref().map_or(width, |shape| {
+    width.min(
+      area
+        .width
+        .saturating_sub(2 * shape.margins(area.width, area.height)[0]),
+    )
+  });
   let box_height = get_height(greeter)
     .saturating_add(u16::try_from(items).unwrap_or(u16::MAX))
     .min(area.height);
@@ -96,7 +104,7 @@ pub fn get_rect_bounds(
   // Account for the message area rendered below the container so that the
   // combined block (box + message) is centered rather than just the box.
   let (_, message_height) =
-    get_message_height(greeter, greeter.container_padding(), 0);
+    get_message_height(greeter, greeter.container_padding());
   let total_height = box_height.saturating_add(message_height);
 
   let x = if width < area.width {
@@ -186,9 +194,10 @@ pub fn get_greeting_height(
 pub fn get_message_height(
   greeter: &Greeter,
   padding: u16,
-  fallback: u16,
 ) -> (Option<Paragraph<'_>>, u16) {
-  if let Some(message) = &greeter.message {
+  if let Some(message) =
+    greeter.message.as_deref().filter(|s| !s.trim().is_empty())
+  {
     let width = greeter.width();
     let paragraph =
       Paragraph::new(message.trim_end()).wrap(Wrap { trim: true });
@@ -201,7 +210,7 @@ pub fn get_message_height(
         .saturating_add(padding),
     )
   } else {
-    (None, fallback)
+    (None, 0)
   }
 }
 
@@ -220,6 +229,17 @@ mod test {
     Greeter,
     ui::util::{get_greeting_height, get_height},
   };
+
+  #[test]
+  fn no_extra_animation_mask_below_an_empty_prompt() {
+    let mut greeter = Greeter::default();
+    greeter.config = Greeter::options().parse(&[""]).ok();
+    assert_eq!(super::get_message_height(&greeter, 2).1, 0);
+    greeter.message = Some("  ".into());
+    assert_eq!(super::get_message_height(&greeter, 2).1, 0);
+    greeter.message = Some("Error".into());
+    assert!(super::get_message_height(&greeter, 2).1 > 0);
+  }
 
   // +-----------+
   // | Username: |

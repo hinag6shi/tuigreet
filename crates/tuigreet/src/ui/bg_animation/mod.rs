@@ -13,6 +13,9 @@ use tui::{buffer::Buffer, layout::Rect, style::Color};
 
 /// A background animation drawn beneath the login UI.
 pub trait Animation: Send + Sync {
+  #[cfg(feature = "graphics")]
+  fn native(&self) -> Option<&crate::graphics::video::Native> { None }
+
   /// React to the current terminal size.
   fn resize(&mut self, area: Rect);
 

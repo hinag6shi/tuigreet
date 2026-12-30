@@ -212,7 +212,11 @@ where
     let chunks = Layout::default().constraints(constraints).split(size);
     let main_area = chunks[main_slot];
 
-    if greeter.animation.is_some() {
+    #[cfg(feature = "graphics")]
+    let shaped = greeter.shape.is_some();
+    #[cfg(not(feature = "graphics"))]
+    let shaped = false;
+    if greeter.animation.is_some() || shaped {
       let items = match greeter.mode {
         Mode::Sessions => greeter.sessions.options.len(),
         Mode::Users => greeter.users.options.len(),
@@ -223,8 +227,17 @@ where
       };
       let (x, y, width, height) =
         util::get_rect_bounds(&greeter, main_area, items);
+      #[cfg(feature = "graphics")]
+      if shaped {
+        let content = Rect::new(x, y, width, height);
+        let mut available = main_area;
+        if greeter.message.is_some() {
+          available.height = content.bottom().saturating_sub(main_area.y);
+        }
+        greeter.panel_bounds = (content, available);
+      }
       let (_, message_height) =
-        util::get_message_height(&greeter, greeter.container_padding(), 1);
+        util::get_message_height(&greeter, greeter.container_padding());
       // Match the exact region cleared by the login/menu widgets, including
       // the message beneath the form. Keep top/bottom widget rows free too.
       let protected =
@@ -379,10 +392,20 @@ where
       let bar = status_chunks[STATUSBAR_LEFT_INDEX];
       let mut x = bar.x;
       let mut add_button = |key: KeyCode, button, text: String| {
-        let label = status_label(theme, match key {
-          KeyCode::F(n) => format!("F{n}"),
-          _ => "ESC".to_owned(),
-        });
+        let accent = match button {
+          Button::Command => "command",
+          Button::Session => "session",
+          Button::Power => "power",
+          Button::Background => "background",
+          Button::Other => "reset",
+        };
+        let label = Span::styled(
+          match key {
+            KeyCode::F(n) => format!("F{n}"),
+            _ => "ESC".to_owned(),
+          },
+          theme.key_color(accent),
+        );
         let value = status_value(&greeter, theme, button, text);
         let width = (label.width() + value.width()) as u16;
         buttons.push((Rect::new(x, bar.y, width, 1).intersection(bar), key));
@@ -508,12 +531,7 @@ fn status_label<'s, S>(theme: &Theme, text: S) -> Span<'s>
 where
   S: Into<String>,
 {
-  Span::styled(
-    text.into(),
-    theme
-      .of(&[Themed::ActionButton])
-      .add_modifier(Modifier::REVERSED),
-  )
+  Span::styled(text.into(), theme.keycap())
 }
 
 fn status_value<'s, S>(
@@ -532,18 +550,11 @@ where
     Button::Background => Mode::Background,
 
     _ => {
-      return Span::from(buttonize(&text.into()))
-        .style(theme.of(&[Themed::Action]));
+      return Span::from(buttonize(&text.into())).style(theme.action(false));
     },
   };
 
-  let style = if greeter.mode == relevant_mode {
-    theme
-      .of(&[Themed::ActionButton])
-      .add_modifier(Modifier::REVERSED)
-  } else {
-    theme.of(&[Themed::Action])
-  };
+  let style = theme.action(greeter.mode == relevant_mode);
 
   Span::from(buttonize(&text.into())).style(style)
 }

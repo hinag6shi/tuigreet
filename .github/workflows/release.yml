@@ -1,7 +1,7 @@
 name: Linux release
 on:
   push:
-    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+    tags: ['v[0-9]+.[0-9]+.[0-9]+', 'v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+']
   workflow_dispatch:
 
 permissions:
@@ -55,7 +55,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.packages }}
       - name: Build Linux executable
         run: |
-          cargo build --locked --release --target "$TARGET" -p tuigreet
+          features=()
+          if [[ "$VERSION" == *-alpha.* ]]; then
+            features=(--features graphics)
+          fi
+          cargo build --locked --release --target "$TARGET" -p tuigreet "${features[@]}"
           install -Dm755 "target/$TARGET/release/tuigreet" "dist/tuigreet-$VERSION-$ARCH"
           file dist/*
       - name: Package for Arch Linux
@@ -63,6 +67,10 @@ jobs:
         run: |
           "dist/tuigreet-$VERSION-$ARCH" --version | grep -F "$VERSION"
           mkdir packaging
+          if [[ "$VERSION" == *-alpha.* ]]; then
+            "dist/tuigreet-$VERSION-$ARCH" --help > help.txt 2>&1
+            grep -F -- --graphics help.txt
+          fi
           cp contrib/arch/PKGBUILD dist/* packaging/
           docker run --rm -v "$PWD/packaging:/build" -w /build \
             -e TUIGREET_VERSION="$VERSION" \
@@ -104,6 +112,10 @@ jobs:
           awk -v v="$version" '/^## / { if (found) exit; found=($2==v); next } found' CHANGELOG.md > notes.md
           test -s notes.md
           cd dist
-          sha256sum tuigreet-* *.pkg.tar.zst > SHA256SUMS.txt
+          sha256sum ./* > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "tuigreet $version" --notes-file ../notes.md ./*
+          flags=()
+          if [[ "$version" == *-alpha.* ]]; then
+            flags=(--prerelease --latest=false)
+          fi
+          gh release create "$GITHUB_REF_NAME" "${flags[@]}" --verify-tag --title "tuigreet $version" --notes-file ../notes.md ./*

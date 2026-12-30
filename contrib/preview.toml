@@ -1,0 +1,27 @@
+# Reproduce the Wayland preview from the README.
+[layout]
+width = 56
+
+[layout.widgets.status_bar]
+show_session_status = false
+
+[background]
+kind = "dragon"
+
+[theme]
+preset = "iris"
+
+[theme.keys]
+power = "#ff9889"
+session = "#95cfff"
+background = "#92ead3"
+
+[theme.shape]
+padding = [6, 2]
+stroke = 2
+path = [
+  [70, 140], [290, 140], [340, 0, 410, 0], [590, 0],
+  [660, 0, 710, 140], [930, 140], [1000, 140, 1000, 860, 930, 860],
+  [710, 860], [670, 1000, 580, 1000], [420, 1000],
+  [330, 1000, 290, 860], [70, 860], [0, 860, 0, 140, 70, 140]
+]

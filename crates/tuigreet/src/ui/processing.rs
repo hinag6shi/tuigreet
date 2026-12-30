@@ -3,7 +3,7 @@ use std::error::Error;
 use tui::{
   layout::{Alignment, Constraint, Direction, Layout, Rect},
   text::Span,
-  widgets::{Block, BorderType, Borders, Clear, Paragraph},
+  widgets::{Clear, Paragraph},
 };
 
 use crate::{
@@ -32,9 +32,7 @@ pub fn draw_with_area(
     height.saturating_sub(container_padding.saturating_mul(2)),
   );
 
-  let block = Block::default()
-    .borders(Borders::ALL)
-    .border_type(BorderType::Plain);
+  let block = greeter.theme.panel();
 
   let constraints = [Constraint::Length(1)];
 

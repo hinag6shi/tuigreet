@@ -11,6 +11,7 @@ action_power = Engegada
 date = %a %d %h %Y - %H:%M
 
 username = Nom d'usuari:
+password = Contrasenya:
 wait = Espereu...
 failed = Error d'autenticació, torneu-ho a provar.
 

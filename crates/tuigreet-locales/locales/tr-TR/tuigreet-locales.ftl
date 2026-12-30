@@ -13,6 +13,7 @@ date = %a, %d %h %Y - %H:%M
 
 select_user = Bir kullanıcı seçmek için Enter'a basın ya da yazmaya başlayın...
 username = Kullanıcı adı:
+password = Parola:
 wait = Lütfen bekleyin...
 failed = Kimlik doğrulama başarısız oldu, lütfen tekrar deneyin.
 

@@ -11,6 +11,7 @@ action_power = Energia
 date = %a, %d %h %Y - %H:%M
 
 username = Nome de usuário:
+password = Senha:
 wait = Por favor, aguarde...
 
 new_command = Novo comando:

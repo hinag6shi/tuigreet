@@ -1,0 +1,28 @@
+# The first four glyphs are the corners (top pair, then bottom pair).
+# The last two draw horizontal and vertical strokes.
+[theme]
+frame = "custom"
+frame_chars = "◆◆◆◆─│"
+container = "#161825"
+border = "#91a5ff"
+title = "#ffc7a6"
+text = "#dce2ff"
+greet = "#c5bdff"
+prompt = "#a6ebdf"
+input = "#ffffff"
+time = "#c4ccff"
+button = "#91a5ff"
+button_text = "#121523"
+action = "#e3e7ff"
+action_bg = "#282d44"
+active = "#121523"
+active_bg = "#bfc9ff"
+selection = "#121523"
+selection_bg = "#a6ebdf"
+
+[theme.keys]
+reset = "#c3cbea"
+command = "#b9a2ff"
+session = "#95cfff"
+power = "#ff9889"
+background = "#92ead3"

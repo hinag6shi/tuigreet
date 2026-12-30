@@ -46,3 +46,41 @@ impl Deref for LazyLoader {
 }
 
 pub static MESSAGES: LazyLoader = LazyLoader::new();
+
+use i18n_embed::unic_langid::LanguageIdentifier;
+
+fn resolve_locale(value: &str) -> Option<LanguageIdentifier> {
+  let tag = value.trim().split('.').next()?.replace('_', "-");
+  let requested = tag.parse::<LanguageIdentifier>().ok()?;
+  MESSAGES
+    .available_languages(&Localizations)
+    .ok()?
+    .into_iter()
+    .find(|id| {
+      *id == requested
+        || (requested.region.is_none() && requested.language == id.language)
+    })
+}
+
+/// Select translations without modifying the environment of the login session.
+pub fn select_locale(value: Option<&str>) -> Option<LanguageIdentifier> {
+  let requested = match value {
+    None | Some("auto") => DesktopLanguageRequester::requested_languages(),
+    Some(value) => vec![resolve_locale(value)?],
+  };
+  i18n_embed::select(&*MESSAGES, &Localizations, &requested)
+    .ok()?
+    .into_iter()
+    .next()
+}
+
+#[cfg(test)]
+mod tests {
+  #[test]
+  fn resolve_configured_locale() {
+    for name in ["ru", "ru_RU.UTF-8", "ru-RU"] {
+      assert_eq!(super::resolve_locale(name).unwrap().to_string(), "ru-RU");
+    }
+    assert!(super::resolve_locale("xx-XX").is_none());
+  }
+}

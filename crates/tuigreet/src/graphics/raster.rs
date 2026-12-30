@@ -5,17 +5,17 @@ use fontdue::{Font, FontSettings, Metrics};
 use tui::{
   backend::{Backend, ClearType, WindowSize},
   buffer::Cell,
-  layout::{Position, Size},
+  layout::{Position, Rect, Size},
   style::{Color, Modifier},
 };
 
-const PALETTE: [u32; 16] = [
+pub(super) const PALETTE: [u32; 16] = [
   0x0B0D12, 0xD95651, 0x88BE73, 0xD4AA59, 0x548FD5, 0xC578BA, 0x54B8BF,
   0xC6CAD4, 0x687185, 0xFF8079, 0xA7E891, 0xFFDA87, 0x85B9FF, 0xFCA9EF,
   0x8BF5ED, 0xFFFFFF,
 ];
 
-fn rgb(c: Color, default: u32) -> u32 {
+pub(super) fn rgb(c: Color, default: u32) -> u32 {
   use Color::*;
   let index = match c {
     Reset => return default,
@@ -47,7 +47,7 @@ fn rgb(c: Color, default: u32) -> u32 {
   PALETTE[index as usize]
 }
 
-fn blend(fg: u32, bg: u32, a: u8) -> u32 {
+pub(super) fn blend(fg: u32, bg: u32, a: u8) -> u32 {
   let a = u32::from(a);
   let channel = |shift: u32| {
     (((fg >> shift & 255) * a + (bg >> shift & 255) * (255 - a)) / 255) << shift
@@ -105,11 +105,33 @@ impl Raster {
     self.pixels.resize(w * h, PALETTE[0]);
     true
   }
+  pub(super) fn geometry(&self) -> (usize, usize, usize, usize) {
+    (self.width, self.height, self.cw, self.ch)
+  }
   pub fn position(&self, x: f64, y: f64) -> (u16, u16) {
     ((x / self.cw as f64) as u16, (y / self.ch as f64) as u16)
   }
-  pub fn copy_to(&self, out: &mut [u32]) {
-    out.copy_from_slice(&self.pixels);
+  pub fn copy_to(&self, out: &mut [u32], video: Option<(&[u32], Rect, Rect)>) {
+    if let Some((pixels, main, panel)) = video {
+      out.copy_from_slice(pixels);
+      let left = (panel.x as usize * self.cw).min(self.width);
+      let right = (panel.right() as usize * self.cw).min(self.width);
+      for (y, line) in out.chunks_exact_mut(self.width).enumerate() {
+        let row = (y / self.ch) as u16;
+        let range = if row < main.y || row >= main.bottom() {
+          0..self.width
+        } else if row >= panel.y && row < panel.bottom() {
+          left..right
+        } else {
+          continue;
+        };
+        let base = y * self.width;
+        line[range.clone()]
+          .copy_from_slice(&self.pixels[base + range.start..base + range.end]);
+      }
+    } else {
+      out.copy_from_slice(&self.pixels);
+    }
     if self.visible {
       let x = self.cursor.x as usize * self.cw;
       let y = self.cursor.y as usize * self.ch;
@@ -150,8 +172,16 @@ impl Raster {
       .entry(c)
       .or_insert_with(|| self.font.rasterize(c, self.ch as f32 * 0.83));
     let top = (self.ch * 4 / 5) as i32 - m.height as i32 - m.ymin;
-    for j in 0..m.height {
-      let dy = top + j as i32;
+    // Straight box strokes must meet at cell boundaries, even when the
+    // font leaves space for line leading.
+    let vertical = matches!(c, '│' | '║' | '┃') && m.height > 0;
+    let height = if vertical { self.ch } else { m.height };
+    for row in 0..height {
+      let (j, dy) = if vertical {
+        (m.height / 2, row as i32)
+      } else {
+        (row, top + row as i32)
+      };
       if !(0..self.ch as i32).contains(&dy) {
         continue;
       }

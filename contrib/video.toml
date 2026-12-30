@@ -1,0 +1,10 @@
+# Preview with --graphics --mock --config contrib/video.toml --video-path /path/to/clip.mp4
+[background]
+kind = "video"
+fps = 24
+
+[background.video]
+render = "native"
+scale_mode = "fill"
+speed = 100
+# path = "/path/to/clip.mp4"

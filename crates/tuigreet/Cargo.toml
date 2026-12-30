@@ -12,13 +12,15 @@ name = "tuigreet"
 path = "src/main.rs"
 
 [features]
-graphics = ["dep:winit", "dep:softbuffer", "dep:fontdue"]
+graphics = ["dep:winit", "dep:softbuffer", "dep:fontdue", "dep:bytemuck", "dep:tiny-skia"]
 default    = [  ]
 nsswrapper = [  ]
 
 [dependencies]
 winit = { version = "0.30.13", optional = true, default-features = false, features = ["wayland", "wayland-dlopen", "rwh_06"] }
 softbuffer = { version = "0.4.8", optional = true, default-features = false, features = ["wayland", "wayland-dlopen"] }
+bytemuck = { version = "1", optional = true }
+tiny-skia = { version = "0.11", optional = true, default-features = false, features = ["std", "simd"] }
 fontdue = { version = "0.9.5", optional = true }
 tuigreet-config  = { workspace = true }
 tuigreet-locales = { workspace = true }

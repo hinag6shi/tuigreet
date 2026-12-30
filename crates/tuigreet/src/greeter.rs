@@ -8,7 +8,6 @@ use chrono::{
   format::{Item, StrftimeItems},
 };
 use getopts::{Matches, Options};
-use i18n_embed::DesktopLanguageRequester;
 use tokio::{
   net::UnixStream,
   sync::{RwLock, RwLockWriteGuard, mpsc::Sender},
@@ -111,6 +110,10 @@ pub struct Greeter {
 
   // Style object for the terminal UI
   pub theme: Theme,
+  #[cfg(feature = "graphics")]
+  pub shape: Option<tuigreet_config::PanelShape>,
+  #[cfg(feature = "graphics")]
+  pub panel_bounds: (tui::layout::Rect, tui::layout::Rect),
   // Display the current time
   pub time: bool,
   // Time format
@@ -195,6 +198,10 @@ impl Default for Greeter {
       remember_session: false,
       remember_user_session: false,
       theme: Theme::default(),
+      #[cfg(feature = "graphics")]
+      shape: None,
+      #[cfg(feature = "graphics")]
+      panel_bounds: Default::default(),
       time: false,
       time_format: None,
       battery: false,
@@ -238,7 +245,7 @@ impl Greeter {
     let mut greeter = Self::default();
 
     greeter.events = Some(events);
-    greeter.set_locale();
+    greeter.set_locale(None);
 
     greeter.powers = Menu {
       title: fl!("title_power"),
@@ -593,11 +600,12 @@ impl Greeter {
     GreetAlign::default()
   }
 
-  // Sets the locale that will be used for this invocation from environment.
-  fn set_locale(&mut self) {
-    let locale = DesktopLanguageRequester::requested_languages()
-      .into_iter()
-      .next()
+  fn set_locale(&mut self, configured: Option<&str>) {
+    let locale = tuigreet_locales::select_locale(configured)
+      .or_else(|| {
+        tracing::warn!("Unknown locale {configured:?}, using system language");
+        tuigreet_locales::select_locale(None)
+      })
       .and_then(|locale| {
         locale
           .region
@@ -605,9 +613,7 @@ impl Greeter {
       })
       .and_then(|id| id.as_str().try_into().ok());
 
-    if let Some(locale) = locale {
-      self.locale = locale;
-    }
+    self.locale = locale.unwrap_or(DEFAULT_LOCALE);
   }
 
   #[must_use]
@@ -1174,7 +1180,12 @@ impl Greeter {
   fn populate_backgrounds_menu(&mut self, kind: Option<Kind>) {
     let title = fl!("title_background");
     let none_label = fl!("background_none");
-    let options = crate::ui::background::options(&none_label);
+    let mut options = crate::ui::background::options(&none_label);
+    if self.background_config.video.render.as_deref() == Some("native")
+      && let Some(item) = options.iter_mut().find(|item| item.kind == Some(Kind::Video))
+    {
+      item.label = "Video".into();
+    }
     let selected = options
       .iter()
       .position(|option| option.kind == kind)
@@ -1235,6 +1246,23 @@ impl Greeter {
         .unwrap_or(fallback)
     };
 
+    if kind == Kind::Video && cfg.video.render.as_deref() == Some("native") {
+      self.animation = None;
+      self.animation_fps = None;
+      #[cfg(feature = "graphics")]
+      if self.config().opt_present("graphics") {
+        self.animation = Some(Box::new(crate::graphics::video::Native {
+          config: cfg.video.clone(),
+          ..Default::default()
+        }));
+        self.animation_fps = Some(cfg.fps.unwrap_or(ANIMATION_DEFAULT_FPS));
+      }
+      if self.animation.is_none() {
+        eprintln!("Native video requires the Wayland --graphics preview");
+      }
+      self.push_frame_rate();
+      return;
+    }
     let spec = match kind {
       Kind::Doom => {
         let d = doom::Options::default();
@@ -1301,22 +1329,23 @@ impl Greeter {
     action: PowerOption,
     command: Option<String>,
   ) {
-    if let Some(power) = self
-      .powers
-      .options
-      .iter_mut()
-      .find(|power| power.action == action)
-    {
-      power.command = command;
-      return;
-    }
-
     let label = match action {
       PowerOption::Shutdown => fl!("shutdown"),
       PowerOption::Reboot => fl!("reboot"),
       PowerOption::Suspend => fl!("suspend"),
       PowerOption::Hibernate => fl!("hibernate"),
     };
+
+    if let Some(power) = self
+      .powers
+      .options
+      .iter_mut()
+      .find(|power| power.action == action)
+    {
+      power.label = label;
+      power.command = command;
+      return;
+    }
 
     self.powers.options.push(Power {
       action,
@@ -1350,6 +1379,13 @@ impl Greeter {
   pub fn apply_config(&mut self, config: &tuigreet_config::Config) {
     use tuigreet_config::SecretMode;
     // General
+    if config.general.locale.as_ref()
+      != self.loaded_config.as_ref().and_then(|c| c.general.locale.as_ref())
+    {
+      self.set_locale(config.general.locale.as_deref());
+      self.powers.title = fl!("title_power");
+      self.sessions.title = fl!("title_session");
+    }
     self.debug = config.general.debug;
     self.logfile.clone_from(&config.general.log_file);
     self.numlock = config.general.numlock;
@@ -1478,6 +1514,20 @@ impl Greeter {
   ) {
     use tuigreet_theme::config::{apply_cli_theme, theme_from_config};
 
+    #[cfg(feature = "graphics")]
+    {
+      self.shape = theme_config.shape.as_ref().filter(|_| {
+        cli_theme.is_none()
+          && self.config.as_ref().is_some_and(|c| c.opt_present("graphics"))
+      }).cloned();
+      if self.shape.is_some() {
+        // The pixel renderer supplies the outline. Keep the text grid intact.
+        let mut panel = theme_config.clone();
+        panel.frame = Some("none".into());
+        self.theme = theme_from_config(&panel);
+        return;
+      }
+    }
     // Start with theme from config
     let config_theme = theme_from_config(theme_config);
 

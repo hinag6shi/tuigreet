@@ -4,7 +4,7 @@ use rand::{RngExt, SeedableRng, prelude::StdRng};
 use tui::{
   layout::{Alignment, Constraint, Direction, Layout, Rect},
   text::Span,
-  widgets::{Block, BorderType, Borders, Clear, Paragraph},
+  widgets::{Clear, Paragraph},
 };
 use tuigreet_types::{GreetAlign, Mode, SecretDisplay};
 
@@ -51,10 +51,10 @@ pub fn draw_with_area(
 
   let container = Rect::new(x, y, width, height);
   let frame = Rect::new(
-    x + container_padding,
-    y + container_padding,
-    width - (2 * container_padding),
-    height - (2 * container_padding),
+    x.saturating_add(container_padding),
+    y.saturating_add(container_padding),
+    width.saturating_sub(container_padding.saturating_mul(2)),
+    height.saturating_sub(container_padding.saturating_mul(2)),
   );
 
   // Wipe any animation pixels from the container area before drawing the
@@ -64,12 +64,7 @@ pub fn draw_with_area(
     f.render_widget(Clear, container);
   }
 
-  let mut block = Block::default()
-    .title_style(theme.of(&[Themed::Title]))
-    .style(theme.of(&[Themed::Container]))
-    .borders(Borders::ALL)
-    .border_type(BorderType::Plain)
-    .border_style(theme.of(&[Themed::Border]));
+  let mut block = theme.panel();
 
   if greeter.title.enable {
     let title_text = if let Some(ref custom) = greeter.title.custom {
@@ -84,7 +79,7 @@ pub fn draw_with_area(
   f.render_widget(block, container);
 
   let (message, message_height) =
-    get_message_height(greeter, container_padding, 1);
+    get_message_height(greeter, container_padding);
   let (greeting, greeting_height) =
     get_greeting_height(greeter, container_padding, 0);
 

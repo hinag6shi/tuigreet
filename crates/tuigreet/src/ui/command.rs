@@ -3,7 +3,7 @@ use std::error::Error;
 use tui::{
   layout::{Constraint, Direction, Layout, Rect},
   text::Span,
-  widgets::{Block, BorderType, Borders, Clear, Paragraph},
+  widgets::{Clear, Paragraph},
 };
 
 use super::common::style::Themed;
@@ -30,23 +30,17 @@ pub fn draw_with_area(
 
   let container = Rect::new(x, y, width, height);
   let frame = Rect::new(
-    x + container_padding,
-    y + container_padding,
-    width - container_padding,
-    height - container_padding,
+    x.saturating_add(container_padding),
+    y.saturating_add(container_padding),
+    width.saturating_sub(container_padding),
+    height.saturating_sub(container_padding),
   );
 
   if greeter.animation.is_some() {
     f.render_widget(Clear, container);
   }
 
-  let block = Block::default()
-    .title(titleize(&fl!("title_command")))
-    .title_style(theme.of(&[Themed::Title]))
-    .style(theme.of(&[Themed::Container]))
-    .borders(Borders::ALL)
-    .border_type(BorderType::Plain)
-    .border_style(theme.of(&[Themed::Border]));
+  let block = theme.panel().title(titleize(&fl!("title_command")));
 
   f.render_widget(block, container);
 

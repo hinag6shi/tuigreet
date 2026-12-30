@@ -1,5 +1,82 @@
 # tuigreet Changelog
 
+## 0.18.0-alpha.1
+
+**First native Wayland preview.** Run it inside your existing Wayland
+session or under Cage. Graphics requires `--mock` and cannot authenticate
+users or launch a session. Use dummy input and keep your greetd command
+unchanged. [0.17.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.17.0)
+remains the stable TTY release.
+
+![Dragon and a custom panel in Cage](https://raw.githubusercontent.com/hinag6shi/tuigreet/v0.18.0-alpha.1/contrib/assets/wayland-preview.png)
+
+### Try it without installing
+
+Download the binary for your architecture and `SHA256SUMS.txt` to a new
+directory. For x86_64, run the following in a Wayland session.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  chmod +x ./tuigreet-0.18.0-alpha.1-x86_64 &&
+  ./tuigreet-0.18.0-alpha.1-x86_64 --graphics --mock --no-config --background dragon
+```
+
+GNU/Linux binaries are also available for aarch64, i686 and armv7 hard
+float. Install the Wayland client libraries, libxkbcommon and DejaVu Sans
+Mono or set `TUIGREET_FONT` to a readable monospace TTF.
+
+### What changed since 0.17.0
+
+- A custom Rust renderer draws the interface in a Wayland window. It caches
+  glyphs and panel outlines. The compositor draws the pointer independently
+  of the character grid. No terminal emulator or GPM is required.
+- Dragon follows the pointer. Eyes watch it and close when clicked. Open
+  menus from the status bar, scroll to navigate and right-click to go back.
+  **F4** switches backgrounds and **Ctrl+Q** exits the preview.
+- Choose Sakura, Lagoon, Ember, Iris or Paper. Customize individual keys,
+  captions, active buttons, menu selections, borders, titles and input colors.
+  UI palettes leave background colors unchanged.
+- Choose a glyph frame or draw a free-form Wayland outline with lines and
+  quadratic or cubic Bézier curves in `[theme.shape]`. The form stays opaque
+  for readability. Fixed the extra blank row below the login panel.
+- Loop silent full-color video with `background.video.render = "native"`.
+  MP4, WebM, MKV and GIF playback uses FFmpeg, two reusable buffers, speed
+  control and fit, fill or stretch scaling. ASCII GIFs remain the default.
+- Set `general.locale` to one of 11 translations or follow the system.
+  Standard password prompts now match the interface language. Custom PAM
+  challenges retain their wording. Russian menu translations are complete.
+- Added limits on configuration size, outline complexity, surfaces and
+  video dimensions. The decoder receives an open local file descriptor
+  and a cleared environment. Use trusted media and an FFmpeg build at
+  `/usr/bin/ffmpeg` with the `fd` input protocol.
+
+### Arch Linux x86_64
+
+**One package, one executable.** Installing the alpha replaces the installed
+`greetd-tuigreet-hinag6shi-bin`. The default command still starts in TTY
+mode. Download the package and checksum file from this release, then run
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0alpha1-1-x86_64.pkg.tar.zst
+tuigreet --graphics --mock --no-config --background eyes
+```
+
+For Cage, run `cage -- tuigreet --graphics --mock --no-config --background dragon`.
+To roll back, reinstall the verified 0.17.0 package with `pacman -U`.
+
+### Known limits and documentation
+
+The preview uses software rendering. Restart it after editing the config.
+Resizing restarts video playback. The surface limit is 16,777,216 pixels.
+Real graphical login and session handoff are still pending.
+
+[User guide](https://github.com/hinag6shi/tuigreet/blob/v0.18.0-alpha.1/DOCUMENTATION.md) ·
+[Screenshot config](https://github.com/hinag6shi/tuigreet/blob/v0.18.0-alpha.1/contrib/preview.toml) ·
+[Themes](https://github.com/hinag6shi/tuigreet/tree/v0.18.0-alpha.1/contrib/themes) ·
+[Video config](https://github.com/hinag6shi/tuigreet/blob/v0.18.0-alpha.1/contrib/video.toml) ·
+[Full diff](https://github.com/hinag6shi/tuigreet/compare/v0.17.0...v0.18.0-alpha.1)
+
 ## 0.17.0
 
 **This is the final TTY release of tuigreet.** Future development will

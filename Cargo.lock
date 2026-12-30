@@ -94,6 +94,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "arrayref"
+version = "0.3.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "76a2e8124351fda1ef8aaaa3bbd7ebbcb486bbcd4225aca0aa0d84bb2db8fecb"
+
+[[package]]
+name = "arrayvec"
+version = "0.7.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+
+[[package]]
 name = "async-trait"
 version = "0.1.89"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -576,7 +588,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2636,6 +2648,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
+name = "strict-num"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6637bab7722d379c8b41ba849228d680cc12d0a45ba1fa2b48f2a30577a06731"
+
+[[package]]
 name = "strsim"
 version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2731,7 +2749,7 @@ dependencies = [
  "parking_lot",
  "rustix 1.1.4",
  "signal-hook",
- "windows-sys 0.61.2",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -2833,6 +2851,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2c9d3793400a45f954c52e73d068316d76b6f4e36977e3fcebb13a2721e80237"
 dependencies = [
  "crunchy",
+]
+
+[[package]]
+name = "tiny-skia"
+version = "0.11.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83d13394d44dae3207b52a326c0c85a8bf87f1541f23b0d143811088497b09ab"
+dependencies = [
+ "arrayref",
+ "arrayvec",
+ "bytemuck",
+ "cfg-if",
+ "log",
+ "tiny-skia-path",
+]
+
+[[package]]
+name = "tiny-skia-path"
+version = "0.11.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9c9e7fc0c2e86a30b117d0462aa261b72b7a99b7ebd7deb3a14ceda95c5bdc93"
+dependencies = [
+ "arrayref",
+ "bytemuck",
+ "strict-num",
 ]
 
 [[package]]
@@ -3014,10 +3057,11 @@ dependencies = [
 
 [[package]]
 name = "tuigreet"
-version = "0.18.0-dev.0"
+version = "0.18.0-alpha.1"
 dependencies = [
  "ansi-to-tui",
  "bincode",
+ "bytemuck",
  "chrono",
  "crossterm",
  "dirs",
@@ -3038,6 +3082,7 @@ dependencies = [
  "sha2",
  "softbuffer",
  "tempfile",
+ "tiny-skia",
  "tokio",
  "toml 1.1.4+spec-1.1.0",
  "tracing",
@@ -3057,7 +3102,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-config"
-version = "0.18.0-dev.0"
+version = "0.18.0-alpha.1"
 dependencies = [
  "chrono",
  "codespan-reporting",
@@ -3070,7 +3115,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-locales"
-version = "0.18.0-dev.0"
+version = "0.18.0-alpha.1"
 dependencies = [
  "i18n-embed",
  "i18n-embed-fl",
@@ -3079,7 +3124,7 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-system"
-version = "0.18.0-dev.0"
+version = "0.18.0-alpha.1"
 dependencies = [
  "tempfile",
  "tracing",
@@ -3088,15 +3133,16 @@ dependencies = [
 
 [[package]]
 name = "tuigreet-theme"
-version = "0.18.0-dev.0"
+version = "0.18.0-alpha.1"
 dependencies = [
  "ratatui",
  "tuigreet-config",
+ "unicode-width",
 ]
 
 [[package]]
 name = "tuigreet-types"
-version = "0.18.0-dev.0"
+version = "0.18.0-alpha.1"
 
 [[package]]
 name = "type-map"

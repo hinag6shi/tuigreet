@@ -17,6 +17,7 @@ date = %a, %d %h %Y - %H:%M
 
 select_user = Press Enter to select a user or start typing...
 username = Username:
+password = Password:
 wait = Please wait...
 failed = Authentication failed, please try again.
 

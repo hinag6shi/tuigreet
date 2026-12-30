@@ -162,6 +162,9 @@ impl TerminalConfig {
 /// General configuration options
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 pub struct GeneralConfig {
+  /// Interface locale, or "auto" to follow the environment.
+  pub locale: Option<String>,
+
   /// Enable debug logging
   #[serde(default)]
   pub debug: bool,
@@ -178,6 +181,7 @@ pub struct GeneralConfig {
 impl Default for GeneralConfig {
   fn default() -> Self {
     Self {
+      locale: None,
       debug: false,
       log_file: default_log_file(),
       numlock: false,
@@ -511,9 +515,41 @@ impl Default for KeybindingsConfig {
   }
 }
 
+/// Closed vector path in a 1000 by 1000 coordinate space.
+#[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct PanelShape {
+  /// Start point followed by line, quadratic or cubic segments.
+  pub path: Vec<Vec<u16>>,
+  /// Extra space for the outline on each side, in cells.
+  pub padding: Option<[u16; 2]>,
+  pub stroke: Option<u16>,
+}
+
+impl PanelShape {
+  pub fn margins(&self, width: u16, height: u16) -> [u16; 2] {
+    let [x, y] = self.padding.unwrap_or([5, 1]);
+    [x.min(width / 6), y.min(height / 6)]
+  }
+}
+
 /// Theme/color configuration
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 pub struct ThemeConfig {
+  pub shape: Option<PanelShape>,
+  /// Individual keycap accent colors by action name.
+  #[serde(default)]
+  pub keys: std::collections::BTreeMap<String, String>,
+  pub preset: Option<String>,
+  pub frame: Option<String>,
+  pub frame_chars: Option<String>,
+  pub button_text: Option<String>,
+  pub action_bg: Option<String>,
+  pub active: Option<String>,
+  pub active_bg: Option<String>,
+  pub selection: Option<String>,
+  pub selection_bg: Option<String>,
+
   /// Border color
   #[serde(default)]
   pub border: Option<String>,
@@ -641,7 +677,9 @@ pub struct MatrixConfig {
 /// Parameters for the GIF-backed video background.
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 pub struct VideoConfig {
-  /// Path to the source GIF file.
+  /// "ascii" (GIF) or "native" (full-color Wayland video).
+  pub render: Option<String>,
+  /// Local media path.
   #[serde(default)]
   pub path: Option<String>,
 
