@@ -34,7 +34,6 @@ pub fn draw_with_area(
   greeter: &mut Greeter,
   f: &mut Frame,
   area: Rect,
-  rows: &mut Rect,
 ) -> Result<(u16, u16), Box<dyn Error>> {
   let theme = &greeter.theme;
 
@@ -106,12 +105,6 @@ pub fn draw_with_area(
     .constraints(constraints.as_ref())
     .split(frame);
   let cursor = chunks[USERNAME_INDEX];
-  if greeter.mode == Mode::Username
-    && greeter.user_menu
-    && greeter.username.value.is_empty()
-  {
-    *rows = cursor;
-  }
 
   if let Some(greeting) = greeting {
     let greeting_label = greeting

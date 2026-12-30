@@ -50,7 +50,6 @@ where
     greeter: &Greeter,
     f: &mut Frame,
     area: Rect,
-    rows: &mut Rect,
   ) -> Result<(u16, u16), Box<dyn Error>> {
     let theme = &greeter.theme;
 
@@ -73,12 +72,6 @@ where
       .border_type(BorderType::Plain)
       .border_style(theme.of(&[Themed::Border]));
 
-    *rows = Rect::new(
-      x.saturating_add(2),
-      y.saturating_add(2),
-      width.saturating_sub(4),
-      (self.options.len() as u16).min(height.saturating_sub(3)),
-    );
     for (index, option) in self.options.iter().enumerate() {
       let name = option.format();
       let name = format!("{:1$}", name, width.saturating_sub(4) as usize);

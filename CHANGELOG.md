@@ -1,5 +1,30 @@
 # tuigreet Changelog
 
+## 0.17.0
+
+**This is the final TTY release of tuigreet.** Future development will
+focus on Cage and a custom graphical backend. Stay on this tag for a
+keyboard-only terminal greeter.
+
+- Eyes look around independently. Dragon flies between random destinations
+  and re-enters from different edges.
+- Mouse controls, custom pointers, the GPM relay and its systemd units
+  are removed. Press F4 to switch backgrounds.
+- When upgrading from 0.16.0, disable `tuigreet-gpm.socket` if enabled.
+  Remove obsolete `mouse_*` entries from `[terminal]`. The greeter no
+  longer needs GPM. Other console applications may still use it.
+
+### Arch Linux x86_64
+
+Download the package and `SHA256SUMS.txt` into the same directory, then run
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst
+```
+
+Standalone Linux binaries are available for x86_64, aarch64, i686 and armv7 hard float.
+
 ## 0.16.0
 
 - Choose a diamond or draw your own cursor with `mouse_art` in `[terminal]`.

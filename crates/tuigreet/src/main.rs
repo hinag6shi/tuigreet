@@ -2,7 +2,6 @@
 mod macros;
 
 mod event;
-mod gpm;
 mod greeter;
 mod info;
 mod ipc;
@@ -16,8 +15,6 @@ mod watcher;
 #[cfg(not(test))] use std::mem;
 use std::{error::Error, io, process, sync::Arc};
 
-#[cfg(not(test))]
-use crossterm::event::{DisableMouseCapture, EnableMouseCapture};
 #[cfg(not(test))]
 use crossterm::terminal::{
   Clear,
@@ -86,31 +83,6 @@ where
 
   #[cfg(not(test))]
   terminal.clear()?;
-
-  #[cfg(not(test))]
-  let mut mouse_capture = MouseCapture(None);
-  #[cfg(not(test))]
-  let vt = gpm::console();
-  #[cfg(not(test))]
-  let terminal_reports_mouse = vt.is_none()
-    && !matches!(std::env::var("TERM").as_deref(), Ok("linux" | "dumb"));
-
-  #[cfg(not(test))]
-  if let Some(vt) = vt
-    && greeter
-      .loaded_config
-      .as_ref()
-      .and_then(|cfg| cfg.terminal.mouse_cursor)
-      != Some(tuigreet_config::MouseCursor::Off)
-  {
-    greeter.mouse.console = true;
-    let speed = greeter
-      .loaded_config
-      .as_ref()
-      .and_then(|cfg| cfg.terminal.mouse_speed)
-      .unwrap_or(100);
-    tokio::spawn(gpm::run(vt, events.sender(), speed));
-  }
 
   events.start();
 
@@ -185,8 +157,6 @@ where
     }
   });
 
-  let mut cursor_pending = false;
-  let mut cursor_deadline = tokio::time::Instant::now();
   loop {
     if let Some(status) = greeter.read().await.exit {
       tracing::info!("exiting main loop");
@@ -200,56 +170,13 @@ where
       return Err(status.into());
     }
 
-    #[cfg(not(test))]
-    {
-      if terminal_reports_mouse {
-        let g = greeter.read().await;
-        let motion = g.mouse.preview(&g)
-          || g.animation.as_ref().is_some_and(|a| a.wants_mouse());
-        mouse_capture.set(Some(motion))?;
-      }
-    }
-
-    // Coalesce pointer motion between slow animation frames. No idle timer.
-    let next = tokio::select! {
-      biased;
-      _ = tokio::time::sleep_until(cursor_deadline), if cursor_pending => {
-        ui::draw(greeter.clone(), &mut terminal, false).await?;
-        cursor_pending = false;
-        cursor_deadline = tokio::time::Instant::now() + std::time::Duration::from_millis(33);
-        continue;
-      }
-      event = events.next() => event,
-    };
-    match next {
-      Some(Event::Render) => {
-        cursor_pending = false;
-        ui::draw(greeter.clone(), &mut terminal, true).await?;
-      },
+    match events.next().await {
+      Some(Event::Render) => ui::draw(greeter.clone(), &mut terminal).await?,
       Some(Event::Key(key)) => {
         keyboard::handle(greeter.clone(), key, ipc.clone()).await?;
       },
 
-      Some(Event::Mouse(event)) => {
-        let redraw =
-          keyboard::handle_mouse(greeter.clone(), event, ipc.clone()).await?;
-        if redraw
-          && matches!(
-            event.kind,
-            crossterm::event::MouseEventKind::Moved
-              | crossterm::event::MouseEventKind::Drag(_)
-          )
-        {
-          cursor_pending = true;
-        } else if redraw {
-          cursor_pending = false;
-          ui::draw(greeter.clone(), &mut terminal, false).await?;
-        }
-      },
-
       Some(Event::Exit(status)) => {
-        #[cfg(not(test))]
-        mouse_capture.set(None)?;
         crate::exit(&mut *greeter.write().await, status).await;
       },
 
@@ -258,8 +185,6 @@ where
           power::run(&greeter, command).await,
           PowerPostAction::ClearScreen
         ) {
-          #[cfg(not(test))]
-          mouse_capture.set(None)?;
           execute!(io::stdout(), LeaveAlternateScreen)?;
           terminal.set_cursor_position((1, 1))?;
           terminal.clear()?;
@@ -276,7 +201,7 @@ where
 
       Some(Event::Refresh) => {
         // Config was hot reloaded, force a render
-        ui::draw(greeter.clone(), &mut terminal, true).await?;
+        ui::draw(greeter.clone(), &mut terminal).await?;
       },
 
       Some(Event::SetFrameRate(fps)) => events.set_frame_rate(fps),
@@ -318,46 +243,12 @@ fn enable_numlock() {
   }
 }
 
-// Restore reporting even if the run loop errors.
-#[cfg(not(test))]
-struct MouseCapture(Option<bool>);
-
-#[cfg(not(test))]
-impl MouseCapture {
-  fn set(&mut self, motion: Option<bool>) -> io::Result<()> {
-    if motion != self.0 {
-      match motion {
-        Some(true) => execute!(io::stdout(), EnableMouseCapture)?,
-        // Normal tracking with SGR coordinates, without motion reports.
-        Some(false) => {
-          execute!(
-            io::stdout(),
-            DisableMouseCapture,
-            crossterm::style::Print("\x1b[?1000h\x1b[?1006h")
-          )?
-        },
-        None => execute!(io::stdout(), DisableMouseCapture)?,
-      }
-      self.0 = motion;
-    }
-    Ok(())
-  }
-}
-
-#[cfg(not(test))]
-impl Drop for MouseCapture {
-  fn drop(&mut self) {
-    let _ = self.set(None);
-  }
-}
-
 fn register_panic_handler() {
   let hook = std::panic::take_hook();
 
   std::panic::set_hook(Box::new(move |info| {
     #[cfg(not(test))]
     {
-      let _ = execute!(io::stdout(), DisableMouseCapture);
       clear_screen();
     }
 

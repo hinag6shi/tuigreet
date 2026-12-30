@@ -87,10 +87,6 @@ pub struct OutputConfig {
 /// output-derived sizing. Providing only one of the two fields is an error.
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 pub struct TerminalConfig {
-  pub mouse_speed: Option<u16>,
-  pub mouse_art: Option<Vec<String>>,
-  pub mouse_cursor: Option<MouseCursor>,
-  pub mouse_hide_ms: Option<u64>,
   /// Number of character columns.
   pub cols: Option<u16>,
   /// Number of character rows.
@@ -130,22 +126,6 @@ impl TerminalConfig {
   /// condition found, or `None` when the config is consistent.
   #[must_use]
   pub fn invalid_reason(&self) -> Option<String> {
-    if self.mouse_speed.is_some_and(|v| !(25..=400).contains(&v)) {
-      return Some("terminal.mouse_speed must be 25–400 percent".into());
-    }
-    if self.mouse_cursor == Some(MouseCursor::Custom) {
-      let rows = self.mouse_art.as_deref().unwrap_or_default();
-      let width = rows.first().map_or(0, |row| row.chars().count());
-      let allowed = |c: char| c == ' ' || c.is_ascii_graphic()
-        || "▲▼◀▶◄►↑↓←→".contains(c);
-      if width == 0 || width > 15
-        || rows.len() > 9 || rows.len().is_multiple_of(2)
-        || rows.iter().any(|r| r.chars().count() != width || !r.chars().all(allowed))
-        || rows[rows.len() / 2].chars().nth((width - 1) / 2) == Some(' ')
-      {
-        return Some("terminal.mouse_art needs a width of 1–15 and an odd height of 1–9, printable ASCII or ▲▼◀▶◄►↑↓←→, and a visible center".into());
-      }
-    }
     match (self.cell_width_px, self.cell_height_px) {
       (None, None) => {},
       (Some(w), Some(h))
@@ -774,19 +754,4 @@ const fn default_kb_power() -> u8 {
 
 const fn default_kb_background() -> u8 {
   4
-}
-
-/// Software pointer on a Linux virtual console.
-#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum MouseCursor {
-  #[default]
-  Circle,
-  Diamond,
-  Custom,
-  Square,
-  Invert,
-  Cross,
-  Arrow,
-  Off,
 }

@@ -6,7 +6,6 @@ arch=('x86_64')
 url="https://github.com/hinag6shi/tuigreet"
 license=('GPL-3.0-only')
 depends=('glibc>=2.39' 'libgcc_s.so' 'greetd')
-optdepends=("gpm: mouse controls on Linux virtual consoles")
 provides=("greetd-tuigreet=$pkgver" 'greetd-greeter')
 conflicts=('greetd-tuigreet' 'tuigreet')
 options=('!strip' '!debug')
@@ -15,11 +14,6 @@ sha256sums=("${TUIGREET_SHA256:?}")
 
 package() {
     install -Dm755 "tuigreet-$pkgver-x86_64" "$pkgdir/usr/bin/tuigreet"
-    install -Dm755 "$startdir/tuigreet-gpm" "$pkgdir/usr/lib/tuigreet/tuigreet-gpm"
-    local units="$pkgdir/usr/lib/systemd/system"
-    install -Dm644 "$startdir/tuigreet-gpm.socket" "$units/tuigreet-gpm.socket"
-    install -Dm644 "$startdir/tuigreet-gpm@.service" "$units/tuigreet-gpm@.service"
-    sed -i 's|/usr/local/libexec/|/usr/lib/tuigreet/|' "$units/tuigreet-gpm@.service"
     install -dm755 "$pkgdir/usr/lib/tmpfiles.d"
     echo 'd /var/cache/tuigreet 0755 greeter greeter -' > "$pkgdir/usr/lib/tmpfiles.d/tuigreet.conf"
 }

@@ -5,18 +5,18 @@ Pick a session, switch backgrounds with **F4**, or turn your own GIF into
 a looping backdrop. The login form clears the cells behind it as you type.
 
 [greetd]: https://git.sr.ht/~kennylevinsen/greetd
-[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.16.0
+[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.17.0
 
 ## Arch Linux quick start
 
-Download `greetd-tuigreet-hinag6shi-bin-0.16.0-1-x86_64.pkg.tar.zst`
-and `SHA256SUMS.txt` from [v0.16.0][release]. Run these commands in the
+Download `greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst`
+and `SHA256SUMS.txt` from [v0.17.0][release]. Run these commands in the
 download directory. The package provides `greetd-tuigreet` and conflicts with
 the distribution package because both install `/usr/bin/tuigreet`.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.16.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.17.0-1-x86_64.pkg.tar.zst
 tuigreet --mock --background japan-fish
 ```
 
@@ -49,85 +49,11 @@ also be customized with the `--time-format` flag. It is also possible to include
 a custom, one-line greeting message _instead of_ `/etc/issue` using the
 `--greeting` flag.
 
-### Mouse controls
+### Final TTY release
 
-In terminals with mouse reporting, click a status bar action to open its menu
-or click the empty user selector when the user menu is enabled. Scroll to move
-the selection, left-click a row to choose it, and right-click to go back.
-Power actions require Enter after selection. These controls work with any
-background, including no background. Eyes and Dragon also follow the pointer.
-
-#### Mouse support on Linux virtual consoles (TTY)
-
-When greetd starts tuigreet on a Linux virtual console, GPM (General Purpose
-Mouse) sends movement, clicks, and scrolling to tuigreet through
-`/dev/gpmctl`. Tuigreet draws the pointer and handles the menus. Terminal
-emulators with mouse reporting work without GPM.
-
-On Arch Linux, install GPM and start it now and at boot.
-
-```sh
-sudo pacman -S --needed gpm
-sudo systemctl enable --now gpm.service
-```
-
-At the next login screen, move the mouse to reveal the pointer. If it stays
-hidden, check that `systemctl is-active gpm.service` prints `active` and that
-`test -S /dev/gpmctl && echo ready` prints `ready`. Tuigreet listens only
-on its own virtual console. The greeter user does not need to join the
-`input` group. Keyboard controls remain available if GPM is unavailable.
-
-#### GPM rejects the greeter connection
-
-If dragging selects console text and Eyes ignores the pointer, check
-`journalctl -b -u gpm.service` for `Failed gpm connect attempt`. GPM can
-reject a greeter that does not own its VT, even when the daemon is active.
-
-For systemd hosts, [the optional relay](contrib/gpm/README.md) subscribes
-on behalf of the active greeter. It requires a build with relay support.
-
-#### Cursor appearance
-
-To customize the pointer, edit the `[terminal]` section of your tuigreet config.
-
-```toml
-[terminal]
-mouse_cursor = "diamond" # circle (default), diamond, square, arrow, cross, custom, invert, off
-mouse_speed = 160       # GPM only, 100 by default, range 25–400 percent
-mouse_hide_ms = 2500    # 0 keeps the pointer visible until a key is pressed
-```
-
-Speed takes effect when the greeter starts. At 160%, ten cells of GPM motion
-move the pointer sixteen cells. Single vertical steps stay at one row even
-at higher speeds. On the console, the pointer snaps to a bottom button
-when it reaches the empty padding directly below it. Terminal emulators
-use their own pointer speed.
-
-The diamond covers five columns and three rows. To draw your own pointer,
-replace the `mouse_cursor` line in `[terminal]` with the following lines.
-
-```toml
-mouse_cursor = "custom"
-mouse_art = [
-  ' ▲ ',
-  '◀*▶',
-  ' ▼ ',
-]
-```
-
-Use equal-length rows with printable ASCII or `▲▼◀▶◄►↑↓←→`.
-Use up to 15 columns and an odd number of rows up to 9. Spaces are transparent.
-The click position is the center character, or the left of the two middle
-characters for even widths. It must be visible. For a compact pointer try
-`mouse_art = ["<>"]` or `mouse_art = ["^(v.v)"]`.
-
-The default ring preserves the cell background. If your console font lacks a
-glyph, use `cross` for an ASCII pointer. Setting `mouse_cursor = "off"` skips
-the GPM connection when tuigreet starts and leaves the system service running.
-The cursor appears on the first mouse event and hides on keyboard input.
-To preview the software cursor in a terminal emulator, set an explicit style
-in a config file and run `tuigreet --mock --config ./preview.toml --background eyes`.
-The emulator may also display its own pointer.
+Version 0.17.0 is the last terminal release. Use the keyboard to navigate.
+Mouse input, the GPM relay and cursor settings have been removed.
+Future development targets Cage with a native graphical backend.
 
 ### Prompt Customization
 
@@ -183,22 +109,19 @@ The following animations are available out of the box:
 - `eyes` - Small procedurally shaded eyes appear at random unoccupied
   positions around the login form. Each opens, stays open for an independent
   random 8–16 seconds, closes, and is replaced at a different location when
-  space permits. Left-click a visible eye to close it early. All eyes track terminal mouse motion; pupils dilate smoothly
-  in proportion to cursor proximity.
+  space permits. Each eye looks around independently.
   Preview with `tuigreet --mock --background eyes` or set `kind = "eyes"` in
-  `[background]`. Without mouse events the eyes look around on their own. No image files or additional dependencies are required.
+  `[background]`. No image files or additional dependencies are required.
 - `dragon` - A red-and-gold East Asian dragon with a narrow
   profile, swept mane, tapered scales, clawed legs and a feathery tail.
   Printable ASCII glyphs preserve the terminal background. It swims in from
   a random screen edge, banks through horizontal and vertical turns,
-  and stops just short of the mouse
-  pointer. Its 80-link body follows the actual head trajectory at
+  and follows random waypoints. Its 80-link body follows the actual head trajectory at
   fixed arc-length intervals, without self-collisions or independently
   oscillating segments. Linear and angular acceleration are bounded. The login
   form stays masked and the artwork respects physical character-cell proportions. Preview
   with `tuigreet --mock --background dragon` or set `kind = "dragon"` in
-  `[background]`. Without mouse events, it
-  swims to random waypoints and occasionally leaves and re-enters from a new
+  `[background]`. It occasionally leaves and re-enters from a new
   edge. No external files or audio required.
 - `gif` (alias `video`) - Convert an animated GIF to colored ASCII. Set the
   file with `--video-path` or `background.video.path`.
@@ -262,28 +185,28 @@ reduce the frame count to fit the budget (about four bytes per cell per frame).
 
 ### Standalone Linux binaries
 
-Choose a file from [v0.16.0][release] using `uname -m`. The binaries use
+Choose a file from [v0.17.0][release] using `uname -m`. The binaries use
 GNU libc. On Arch Linux x86_64 you can also use the [pacman package](#arch-linux-quick-start).
 
 | Machine | Download |
 | --- | --- |
-| x86_64 (glibc 2.39+) | `tuigreet-0.16.0-x86_64` |
-| aarch64 | `tuigreet-0.16.0-aarch64` |
-| i686 | `tuigreet-0.16.0-i686` |
-| armv7l (hard float) | `tuigreet-0.16.0-armv7` |
+| x86_64 (glibc 2.39+) | `tuigreet-0.17.0-x86_64` |
+| aarch64 | `tuigreet-0.17.0-aarch64` |
+| i686 | `tuigreet-0.17.0-i686` |
+| armv7l (hard float) | `tuigreet-0.17.0-armv7` |
 
 Download `SHA256SUMS.txt` alongside the executable. For example, on x86_64:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-chmod +x tuigreet-0.16.0-x86_64
-./tuigreet-0.16.0-x86_64 --mock --background japan-fish
+chmod +x tuigreet-0.17.0-x86_64
+./tuigreet-0.17.0-x86_64 --mock --background japan-fish
 ```
 
 ### With Nix
 
 ```sh
-nix run github:hinag6shi/tuigreet/v0.16.0 -- --mock --background japan-fish
+nix run github:hinag6shi/tuigreet/v0.17.0 -- --mock --background japan-fish
 ```
 
 ### From source
@@ -781,7 +704,7 @@ workflow builds four GNU/Linux executables and the Arch Linux x86_64 package.
 Run it manually on a branch to download test artifacts from Actions.
 
 For a release, update the workspace version, lockfile, download examples and
-changelog. Push a matching tag such as `v0.16.0`. After the checks and all
+changelog. Push a matching tag such as `v0.17.0`. After the checks and all
 builds pass, the workflow publishes the artifacts and `SHA256SUMS.txt`.
 If publication is interrupted, run **Linux release** manually on the existing
 tag. Pass the successful run ID to **Publish existing Linux build** on master.

@@ -7,12 +7,7 @@ use std::{
 };
 
 #[cfg(not(test))] use crossterm::event::EventStream;
-use crossterm::event::{
-  Event as TermEvent,
-  KeyEvent,
-  MouseEvent,
-  MouseEventKind,
-};
+use crossterm::event::{Event as TermEvent, KeyEvent};
 use futures::{StreamExt, future::FutureExt};
 use tokio::{
   process::Command,
@@ -30,7 +25,6 @@ const MAX_FRAME_RATE: f64 = 1_000.0;
 pub enum Event {
   /// Keyboard input event
   Key(KeyEvent),
-  Mouse(MouseEvent),
 
   /// Render frame event
   Render,
@@ -116,15 +110,9 @@ impl Events {
 
           tokio::select! {
             event = event => {
-              match event {
-                Some(Ok(TermEvent::Key(event))) => {
-                  let _ = tx.send(Event::Key(event)).await;
-                  let _ = tx.send(Event::Render).await;
-                },
-                Some(Ok(TermEvent::Mouse(event))) if !matches!(event.kind, MouseEventKind::Up(_)) => {
-                  let _ = tx.send(Event::Mouse(event)).await;
-                },
-                _ => {},
+              if let Some(Ok(TermEvent::Key(event))) = event {
+                let _ = tx.send(Event::Key(event)).await;
+                let _ = tx.send(Event::Render).await;
               }
             }
 
