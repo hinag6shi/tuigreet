@@ -46,6 +46,29 @@ mock mode. A missing socket or an interrupted login fails closed.
 See the [ArchWiki greetd guide](https://wiki.archlinux.org/title/Greetd)
 for session and compositor setup.
 
+### Quiet Cage handoff
+
+On systemd, install the [launcher](contrib/tuigreet-cage) from a trusted
+checkout. It clears the login VT, hides the text cursor and routes Cage
+and its child’s standard output and errors to the journal. VT switching
+remains available through Cage’s `-s` flag.
+
+```sh
+sudo install -Dm755 contrib/tuigreet-cage /usr/local/bin/tuigreet-cage
+```
+
+Replace the `/usr/bin/cage -s --` prefix in your existing greetd command
+with `/usr/local/bin/tuigreet-cage`. Keep the greeter path and arguments.
+
+```toml
+command = "/usr/local/bin/tuigreet-cage /usr/bin/tuigreet --graphics --background eyes"
+```
+
+Without arguments the launcher runs `/usr/bin/tuigreet --graphics`.
+Read logs with `journalctl -b -t tuigreet-cage`. To revert, restore the
+original Cage command. The desktop compositor manages its own output
+after login.
+
 ## Wayland preview
 
 Build from this checkout and run inside a Wayland session. On Arch Linux,

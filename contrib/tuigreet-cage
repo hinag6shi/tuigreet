@@ -1,0 +1,14 @@
+#!/bin/sh
+# Run from greetd on a dedicated Linux VT. Keep the VT clean while the
+# compositor hands the display back to the desktop session.
+set -eu
+[ "$#" -gt 0 ] || set -- /usr/bin/tuigreet --graphics
+
+if [ -t 1 ] && [ -n "${GREETD_SOCK:-}" ]; then
+    case "$(/usr/bin/tty <&1 2>/dev/null || true)" in
+        /dev/tty[0-9]*) printf '\033[0;37;40m\033[2J\033[H\033[?25l' ;;
+    esac
+fi
+
+exec /usr/bin/systemd-cat --identifier=tuigreet-cage --level-prefix=false \
+    /usr/bin/cage -s -- "$@"

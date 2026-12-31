@@ -66,6 +66,9 @@ The releases also include standalone GNU/Linux executables for x86_64,
 i686, aarch64 and armv7 hard float. See the [installation guide](DOCUMENTATION.md#installing-tuigreet)
 and [greetd setup](DOCUMENTATION.md#configuration).
 
+To keep Cage startup messages off the login console during handoff, use
+the [quiet Cage launcher](DOCUMENTATION.md#quiet-cage-handoff) on systemd.
+
 ## Customize the preview
 
 Start with a [theme file](contrib/themes) or edit a copy of
