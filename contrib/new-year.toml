@@ -1,0 +1,15 @@
+[background]
+kind = "new-year"
+fps = 30
+
+[theme]
+preset = "lagoon"
+frame = "rounded"
+border = "#ffcf74"
+button = "#ffcf74"
+
+[layout]
+width = 56
+
+[layout.widgets.status_bar]
+show_session_status = false

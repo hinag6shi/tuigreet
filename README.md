@@ -4,7 +4,7 @@ An animated login screen for [greetd](https://git.sr.ht/~kennylevinsen/greetd).
 Choose a session, switch ASCII backgrounds with **F4**, or try the native
 Wayland interface with an interactive dragon, custom panel outlines and video.
 
-[Download 0.18.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0).
+[Download 0.19.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.19.0).
 One executable supports terminal login by default and Wayland login with
 `--graphics`. Use `--mock` only for local previews with dummy credentials.
 
@@ -34,13 +34,13 @@ from greetd. Use the command above to preview the interface locally.
 ## Arch Linux x86_64
 
 Download the Arch package and `SHA256SUMS.txt` from
-[0.18.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0)
+[0.19.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.19.0)
 to a fresh directory. The package upgrades the same `/usr/bin/tuigreet`.
 Installing it leaves the existing greetd command in place.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt &&
-  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.19.0-1-x86_64.pkg.tar.zst
 sudo pacman -S --needed cage wayland libxkbcommon ttf-dejavu
 cage -- tuigreet --graphics --mock --no-config --background dragon
 ```
@@ -70,6 +70,12 @@ To keep Cage startup messages off the login console during handoff, use
 the [quiet Cage launcher](DOCUMENTATION.md#quiet-cage-handoff) on systemd.
 
 ## Customize the preview
+
+Try [New Year 2027](contrib/new-year.toml) with falling snow and interactive fireworks.
+
+```sh
+cargo run --locked -p tuigreet --features graphics -- --graphics --mock --config contrib/new-year.toml
+```
 
 Start with a [theme file](contrib/themes) or edit a copy of
 [preview.toml](contrib/preview.toml). Pass it with `--config` and omit

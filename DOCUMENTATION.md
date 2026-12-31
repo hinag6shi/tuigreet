@@ -2,11 +2,11 @@
 
 [Quick start](README.md) · [Preview](#wayland-preview) · [Installation](#installing-tuigreet) · [Configuration](#configuration) · [Themes](#theming) · [Testing](#running-the-tests)
 
-[0.18.0][release] supports keyboard-only TTY login and native Wayland login
+[0.19.0][release] supports keyboard-only TTY login and native Wayland login
 through [greetd]. Both use the same executable. The examples below use
 `--mock` for previewing the interface without authentication.
 
-[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0
+[release]: https://github.com/hinag6shi/tuigreet/releases/tag/v0.19.0
 [greetd]: https://git.sr.ht/~kennylevinsen/greetd
 
 ## Wayland login
@@ -146,14 +146,14 @@ its palette, brightness and character settings.
 
 ## Arch Linux quick start (TTY)
 
-Download `greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst`
-and `SHA256SUMS.txt` from [v0.18.0][release]. Run these commands in the
+Download `greetd-tuigreet-hinag6shi-bin-0.19.0-1-x86_64.pkg.tar.zst`
+and `SHA256SUMS.txt` from [v0.19.0][release]. Run these commands in the
 download directory. The package provides `greetd-tuigreet` and conflicts with
 the distribution package because both install `/usr/bin/tuigreet`.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.18.0-1-x86_64.pkg.tar.zst
+sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.19.0-1-x86_64.pkg.tar.zst
 tuigreet --mock --background japan-fish
 ```
 
@@ -243,6 +243,9 @@ The following animations are available out of the box:
 - `japan-fish` - Red and white fish swimming in a 39-second loop. Preview
   it with `tuigreet --mock --background japan-fish` or set `kind = "japan-fish"`
   in `[background]` to enable it at login.
+- `new-year` (alias `2027`) - Golden digits, falling snow, twinkling fir trees
+  and fireworks. Click the sky in Wayland to launch a burst. Try the
+  [seasonal configuration](contrib/new-year.toml).
 - `eyes` - Small procedurally shaded eyes appear at random unoccupied
   positions around the login form. Each opens, stays open for an independent
   random 8–16 seconds, closes, and is replaced at a different location when
@@ -323,15 +326,15 @@ reduce the frame count to fit the budget (about four bytes per cell per frame).
 ### Standalone Wayland build
 
 Download the binary matching your architecture and the checksum file from
-[0.18.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.18.0)
+[0.19.0](https://github.com/hinag6shi/tuigreet/releases/tag/v0.19.0)
 into a fresh directory. This example uses x86_64. Choose `aarch64`, `i686`
 or `armv7` for other targets. The preview needs GNU libc, Wayland client
 libraries, libxkbcommon and a monospace font. Font paths vary by distribution.
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt &&
-  chmod +x ./tuigreet-0.18.0-x86_64 &&
-  ./tuigreet-0.18.0-x86_64 --graphics --mock --no-config --background eyes
+  chmod +x ./tuigreet-0.19.0-x86_64 &&
+  ./tuigreet-0.19.0-x86_64 --graphics --mock --no-config --background eyes
 ```
 
 The [Arch package](README.md#arch-linux-x86_64) upgrades the existing
@@ -343,22 +346,22 @@ The configuration examples live in the source repository.
 
 ### Standalone Linux binaries for stable TTY
 
-Choose a file from [v0.18.0][release] using `uname -m`. The binaries use
+Choose a file from [v0.19.0][release] using `uname -m`. The binaries use
 GNU libc. On Arch Linux x86_64 you can also use the [pacman package](#arch-linux-quick-start-tty).
 
 | Machine | Download |
 | --- | --- |
-| x86_64 (glibc 2.39+) | `tuigreet-0.18.0-x86_64` |
-| aarch64 | `tuigreet-0.18.0-aarch64` |
-| i686 | `tuigreet-0.18.0-i686` |
-| armv7l (hard float) | `tuigreet-0.18.0-armv7` |
+| x86_64 (glibc 2.39+) | `tuigreet-0.19.0-x86_64` |
+| aarch64 | `tuigreet-0.19.0-aarch64` |
+| i686 | `tuigreet-0.19.0-i686` |
+| armv7l (hard float) | `tuigreet-0.19.0-armv7` |
 
 Download `SHA256SUMS.txt` alongside the executable. For example, on x86_64:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS.txt
-chmod +x tuigreet-0.18.0-x86_64
-./tuigreet-0.18.0-x86_64 --mock --background japan-fish
+chmod +x tuigreet-0.19.0-x86_64
+./tuigreet-0.19.0-x86_64 --mock --background japan-fish
 ```
 
 ### With Nix
@@ -373,7 +376,7 @@ For stable TTY, check out the release tag. Rustup reads the toolchain file in th
 
 ```sh
 # Clone the repository and navigate to it
-$ git clone --branch v0.18.0 https://github.com/hinag6shi/tuigreet && cd tuigreet
+$ git clone --branch v0.19.0 https://github.com/hinag6shi/tuigreet && cd tuigreet
 
 # Build in release mode
 $ cargo build --release --locked
@@ -382,7 +385,7 @@ $ cargo build --release --locked
 # steps instead of trying to copy the binary.
 # $ mv target/release/tuigreet /usr/local/bin/tuigreet
 # You can also use cargo to build and install from Git:
-# $ cargo install --git https://github.com/hinag6shi/tuigreet --tag v0.18.0 --locked tuigreet
+# $ cargo install --git https://github.com/hinag6shi/tuigreet --tag v0.19.0 --locked tuigreet
 ```
 
 > [!NOTE]
@@ -981,7 +984,7 @@ workflow builds four GNU/Linux executables and the Arch Linux x86_64 package.
 Run it manually on a branch to download test artifacts from Actions.
 
 For a release, update the workspace version, lockfile, download examples and
-changelog. Stable tags such as `v0.18.0` publish both backends in one package.
+changelog. Stable tags such as `v0.19.0` publish both backends in one package.
 Alpha tags such as `v0.18.0-alpha.1` publish a prerelease. After the checks and all
 builds pass, the workflow publishes the artifacts and `SHA256SUMS.txt`.
 If publication is interrupted, run **Linux release** manually on the existing

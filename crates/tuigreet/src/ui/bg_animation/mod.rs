@@ -5,6 +5,7 @@ mod dragon;
 mod eyes;
 mod japan_fish;
 pub mod matrix;
+mod new_year;
 pub mod video;
 
 use std::str::FromStr;
@@ -52,6 +53,7 @@ pub enum Kind {
   JapanFish,
   Eyes,
   Dragon,
+  NewYear,
 }
 
 /// Catalog entry for a registered animation kind.
@@ -94,6 +96,11 @@ pub const KINDS: &[KindInfo] = &[
     name:  "dragon",
     label: "Dragon",
   },
+  KindInfo {
+    kind:  Kind::NewYear,
+    name:  "new-year",
+    label: "New Year 2027",
+  },
 ];
 
 impl Kind {
@@ -105,6 +112,7 @@ impl Kind {
       "video" | "gif" => Some(Self::Video),
       "japan-fish" => Some(Self::JapanFish),
       "eyes" | "eye" => Some(Self::Eyes),
+      "new-year" | "2027" => Some(Self::NewYear),
       "dragon" => Some(Self::Dragon),
       _ => None,
     }
@@ -120,6 +128,7 @@ pub enum AnimationSpec {
   JapanFish,
   Eyes,
   Dragon,
+  NewYear,
 }
 
 /// Construct an animation matching `spec`'s variant.
@@ -130,6 +139,7 @@ pub fn build(spec: &AnimationSpec) -> Box<dyn Animation> {
     AnimationSpec::Video(opts) => Box::new(video::Video::new(opts.clone())),
     AnimationSpec::JapanFish => Box::new(japan_fish::JapanFish::new()),
     AnimationSpec::Eyes => Box::new(eyes::Eyes::new()),
+    AnimationSpec::NewYear => Box::new(new_year::NewYear::new()),
     AnimationSpec::Dragon => Box::new(dragon::Dragon::new()),
   }
 }
@@ -144,6 +154,7 @@ impl Kind {
       Self::Video => AnimationSpec::Video(video::Options::default()),
       Self::JapanFish => AnimationSpec::JapanFish,
       Self::Eyes => AnimationSpec::Eyes,
+      Self::NewYear => AnimationSpec::NewYear,
       Self::Dragon => AnimationSpec::Dragon,
     }
   }

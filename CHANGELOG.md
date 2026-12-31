@@ -1,5 +1,35 @@
 # tuigreet Changelog
 
+## 0.19.0
+
+**Happy New Year 2027!** Press **F4 → New Year 2027** to switch on the seasonal ASCII background.
+
+- Golden digits shimmer over drifting snow and pine trees with twinkling lights.
+- Fireworks launch automatically. Click the sky in Wayland to set off additional bursts.
+- A compact year label fits small screens. The animation keeps the login form and controls clear.
+- The optional [quiet Cage launcher](https://github.com/hinag6shi/tuigreet/blob/v0.19.0/DOCUMENTATION.md#quiet-cage-handoff) routes compositor messages to the system journal during login.
+
+### Try it
+
+```sh
+tuigreet --graphics --mock --no-config --background new-year
+```
+
+For terminal mode, omit `--graphics`. Set `kind = "new-year"` under `[background]` to keep the animation at login. The alias `2027` also works. Existing backgrounds remain unchanged on upgrade.
+
+### Arch Linux x86_64
+
+Download the package and checksum file from this release into a new directory.
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS.txt &&
+  sudo pacman -U ./greetd-tuigreet-hinag6shi-bin-0.19.0-1-x86_64.pkg.tar.zst
+```
+
+Standalone GNU/Linux binaries are also available for x86_64, i686, aarch64 and armv7 hard float.
+
+[Seasonal configuration](https://github.com/hinag6shi/tuigreet/blob/v0.19.0/contrib/new-year.toml) · [Documentation](https://github.com/hinag6shi/tuigreet/blob/v0.19.0/DOCUMENTATION.md) · [All changes](https://github.com/hinag6shi/tuigreet/compare/v0.18.0...v0.19.0)
+
 ## 0.18.0
 
 **Wayland login with greetd and Cage is now available without `--mock`.**
