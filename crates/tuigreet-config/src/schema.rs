@@ -533,9 +533,20 @@ impl PanelShape {
   }
 }
 
+/// Wayland glyph glow. Both intensities default to zero.
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, Default, PartialEq, Eq)]
+#[serde(default, deny_unknown_fields)]
+pub struct GlowConfig {
+  pub ui: Option<u8>,
+  pub background: Option<u8>,
+  pub radius: Option<u8>,
+}
+
 /// Theme/color configuration
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq, Eq)]
 pub struct ThemeConfig {
+  #[serde(default)]
+  pub glow: GlowConfig,
   pub shape: Option<PanelShape>,
   /// Individual keycap accent colors by action name.
   #[serde(default)]

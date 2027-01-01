@@ -77,6 +77,9 @@ Try [New Year 2027](contrib/new-year.toml) with falling snow and interactive fir
 cargo run --locked -p tuigreet --features graphics -- --graphics --mock --config contrib/new-year.toml
 ```
 
+For [neon glow](DOCUMENTATION.md#neon-glow) on the eyes and login form,
+use `--config contrib/themes/neon.toml` in the same command.
+
 Start with a [theme file](contrib/themes) or edit a copy of
 [preview.toml](contrib/preview.toml). Pass it with `--config` and omit
 `--no-config`. Restart the preview to load your edits.

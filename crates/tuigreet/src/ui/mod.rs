@@ -216,7 +216,7 @@ where
     let shaped = greeter.shape.is_some();
     #[cfg(not(feature = "graphics"))]
     let shaped = false;
-    if greeter.animation.is_some() || shaped {
+    if greeter.animation.is_some() || shaped || cfg!(feature = "graphics") {
       let items = match greeter.mode {
         Mode::Sessions => greeter.sessions.options.len(),
         Mode::Users => greeter.users.options.len(),
@@ -242,6 +242,10 @@ where
       // the message beneath the form. Keep top/bottom widget rows free too.
       let protected =
         Rect::new(x, y, width, height.saturating_add(message_height));
+      #[cfg(feature = "graphics")]
+      {
+        greeter.glow_regions = (main_area, protected);
+      }
       let aspect = greeter
         .loaded_config
         .as_ref()

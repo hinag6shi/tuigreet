@@ -194,6 +194,12 @@ power = 12
 # Action button color
 # button = "red"
 
+# Wayland glyph glow. Intensities range from 0 to 100.
+# [theme.glow]
+# ui = 0
+# background = 0
+# radius = 7  # 1 to 12, in tenths of a cell width
+
 # Optional free-form outline in Wayland. See README for path coordinates.
 # [theme.shape]
 # padding = [6, 2]

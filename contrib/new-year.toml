@@ -13,3 +13,8 @@ width = 56
 
 [layout.widgets.status_bar]
 show_session_status = false
+
+[theme.glow]
+ui = 38
+background = 85
+radius = 8

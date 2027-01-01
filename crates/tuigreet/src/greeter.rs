@@ -114,6 +114,8 @@ pub struct Greeter {
   pub shape: Option<tuigreet_config::PanelShape>,
   #[cfg(feature = "graphics")]
   pub panel_bounds: (tui::layout::Rect, tui::layout::Rect),
+  #[cfg(feature = "graphics")]
+  pub glow_regions: (tui::layout::Rect, tui::layout::Rect),
   // Display the current time
   pub time: bool,
   // Time format
@@ -202,6 +204,8 @@ impl Default for Greeter {
       shape: None,
       #[cfg(feature = "graphics")]
       panel_bounds: Default::default(),
+      #[cfg(feature = "graphics")]
+      glow_regions: Default::default(),
       time: false,
       time_format: None,
       battery: false,

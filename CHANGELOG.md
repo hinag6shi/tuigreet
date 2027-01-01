@@ -1,5 +1,23 @@
 # tuigreet Changelog
 
+## 0.20.0-alpha.1
+
+**Neon glyphs for Wayland** — try a soft, color-matched halo around the eyes, dragon, fireworks and login controls.
+
+- Adjust the form and ASCII animation independently with `[theme.glow]`. Both intensities default to zero. The radius scales with the font.
+- Glyph masks are cached. Background light stops at the login panel.
+- The [New Year example](https://github.com/hinag6shi/tuigreet/blob/v0.20.0-alpha.1/contrib/new-year.toml) now includes glow. TTY output is unchanged.
+
+### Preview before enabling it at login
+
+Save [neon.toml](https://raw.githubusercontent.com/hinag6shi/tuigreet/v0.20.0-alpha.1/contrib/themes/neon.toml) and run the alpha binary in a Wayland session.
+
+```sh
+tuigreet --graphics --mock --config ./neon.toml
+```
+
+This is a pre-release. Dense animations with large halos can increase CPU usage. [Glow settings](https://github.com/hinag6shi/tuigreet/blob/v0.20.0-alpha.1/DOCUMENTATION.md#neon-glow)
+
 ## 0.19.0
 
 **Happy New Year 2027!** Press **F4 → New Year 2027** to switch on the seasonal ASCII background.

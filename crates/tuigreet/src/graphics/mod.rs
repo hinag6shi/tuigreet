@@ -1,4 +1,5 @@
 //! Native Wayland window. Cage owns the seat and draws the system pointer.
+mod glow;
 mod raster;
 mod shape;
 pub(crate) mod video;
@@ -121,6 +122,7 @@ impl View {
       };
       let raster = self.terminal.backend();
       raster.copy_to(&mut frame, layer);
+      raster.glow.render(&mut frame, state.glow_regions);
       if let Some(shape) = &state.shape {
         self.outline.draw(
           &mut frame,
@@ -299,7 +301,16 @@ impl ApplicationHandler<Event> for App {
   fn resumed(&mut self, el: &ActiveEventLoop) {
     if self.view.is_none() {
       match View::open(el) {
-        Ok(view) => self.view = Some(view),
+        Ok(mut view) => {
+          if let Some(config) = &Handle::current()
+            .block_on(self.greeter.read())
+            .loaded_config
+          {
+            let raster = view.terminal.backend_mut();
+            raster.glow.configure(config.theme.glow, raster.geometry());
+          }
+          self.view = Some(view);
+        },
         Err(e) => {
           self.error = Some(e);
           el.exit();

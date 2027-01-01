@@ -841,6 +841,26 @@ background = "#92ead3"
 Use [custom.toml](contrib/themes/custom.toml) for a complete example.
 The legacy `--theme` option replaces the TOML theme when supplied.
 
+#### Neon glow
+
+Wayland can add a soft halo in each glyph's foreground color. Try
+[neon.toml](contrib/themes/neon.toml) with eyes or add the following
+section to your config.
+
+```toml
+[theme.glow]
+ui = 45
+background = 75
+radius = 7
+```
+
+`ui` controls the form and status rows. `background` controls ASCII
+animations. Both accept 0–100 and default to 0 (off). Set `ui = 0` to
+keep the form sharp without a halo. The radius accepts 1–12, defaults
+to 7 and scales with the font (10 is one cell wide). Larger halos cost
+more to draw, especially in dense animations. Video pixels and TTY
+output are unaffected.
+
 #### Free-form panel outline (Wayland preview)
 
 Draw a closed path in your own TOML. Coordinates range from 0 to 1000 on

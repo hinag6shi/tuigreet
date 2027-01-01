@@ -362,6 +362,10 @@ fn apply_config_layer(dest: &mut Config, src: Config) {
   if src.theme.shape.is_some() {
     dest.theme.shape = src.theme.shape;
   }
+  let glow = &mut dest.theme.glow;
+  glow.ui = src.theme.glow.ui.or(glow.ui);
+  glow.background = src.theme.glow.background.or(glow.background);
+  glow.radius = src.theme.glow.radius.or(glow.radius);
   dest.theme.keys.extend(src.theme.keys);
   if src.theme.preset.is_some() {
     dest.theme.preset = src.theme.preset;
@@ -830,6 +834,14 @@ impl Config {
   ) -> Result<Vec<String>, ConfigError> {
     let mut warnings = Vec::new();
 
+    let glow = self.theme.glow;
+    if glow.ui.unwrap_or(0) > 100 || glow.background.unwrap_or(0) > 100
+      || !(1..=12).contains(&glow.radius.unwrap_or(7))
+    {
+      return Err(ConfigError::Validation(
+        "theme.glow requires ui and background in 0..100 and radius in 1..12".into(),
+      ));
+    }
     if let Some(shape) = &self.theme.shape {
       let [x, y] = shape.padding.unwrap_or([5, 1]);
       if x > 32 || y > 16 || shape.stroke.is_some_and(|s| s > 8) {
@@ -1201,6 +1213,21 @@ fn command_exists(command: &str) -> bool {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn validate_glow() {
+    for (field, accepted) in [
+      ("ui=100", true),
+      ("background=101", false),
+      ("ui=101", false),
+      ("radius=0", false),
+      ("radius=12", true),
+      ("radius=13", false),
+    ] {
+      let config: Config = toml::from_str(&format!("[theme.glow]\n{field}")).unwrap();
+      assert_eq!(config.validate(false).is_ok(), accepted);
+    }
+  }
 
   #[test]
   fn validate_free_form_path() {

@@ -56,15 +56,16 @@ pub(super) fn blend(fg: u32, bg: u32, a: u8) -> u32 {
 }
 
 pub struct Raster {
-  font:    Font,
-  cache:   HashMap<char, (Metrics, Vec<u8>)>,
-  pixels:  Vec<u32>,
-  width:   usize,
-  height:  usize,
-  cw:      usize,
-  ch:      usize,
-  cursor:  Position,
-  visible: bool,
+  pub(super) glow: super::glow::Glow,
+  font:            Font,
+  cache:           HashMap<char, (Metrics, Vec<u8>)>,
+  pixels:          Vec<u32>,
+  width:           usize,
+  height:          usize,
+  cw:              usize,
+  ch:              usize,
+  cursor:          Position,
+  visible:         bool,
 }
 
 impl Raster {
@@ -80,6 +81,7 @@ impl Raster {
       .map_err(io::Error::other)?;
     Ok(Self {
       font,
+      glow: Default::default(),
       cache: HashMap::new(),
       pixels: vec![],
       width: 0,
@@ -102,6 +104,7 @@ impl Raster {
     self.ch = cw * 2;
     self.width = w;
     self.height = h;
+    self.glow.resize(self.geometry());
     self.pixels.resize(w * h, PALETTE[0]);
     true
   }
@@ -149,6 +152,7 @@ impl Raster {
     if x + self.cw > self.width || y + self.ch > self.height {
       return;
     }
+    self.glow.erase(x, y);
     let mut fg = rgb(cell.fg, PALETTE[7]);
     let mut bg = rgb(cell.bg, PALETTE[0]);
     if cell.modifier.contains(Modifier::REVERSED) {
@@ -171,6 +175,7 @@ impl Raster {
       .cache
       .entry(c)
       .or_insert_with(|| self.font.rasterize(c, self.ch as f32 * 0.83));
+    self.glow.record((x, y), c, fg, bg, *m, alpha);
     let top = (self.ch * 4 / 5) as i32 - m.height as i32 - m.ymin;
     // Straight box strokes must meet at cell boundaries, even when the
     // font leaves space for line leading.
@@ -233,6 +238,7 @@ impl Backend for Raster {
     Ok(())
   }
   fn clear(&mut self) -> io::Result<()> {
+    self.glow.clear();
     self.pixels.fill(PALETTE[0]);
     Ok(())
   }

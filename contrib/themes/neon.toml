@@ -1,0 +1,11 @@
+[background]
+kind = "eyes"
+
+[theme]
+preset = "lagoon"
+frame = "rounded"
+
+[theme.glow]
+ui = 45
+background = 75
+radius = 7
